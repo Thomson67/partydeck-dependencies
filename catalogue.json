@@ -101,5 +101,657 @@
       "CPython-3.14.6-Windows-LICENSE.txt"
     ],
     "submodules": true
+  },
+  {
+    "tag": "CelesteNet-server-v2.4.1",
+    "title": "CelesteNet-server-v2.4.1",
+    "file": "CelesteNet.Server-2024-09-23_fixed.zip",
+    "url": "https://github.com/0x0ade/CelesteNet/releases/download/v2.4.1-server/CelesteNet.Server-2024-09-23_fixed.zip",
+    "size": 25928768,
+    "sha256": "adad07a6f6aa3bd9b1c954daf6bf870802ff483afadb9fc22cc420f543b5ff4b",
+    "notices": [
+      "CelesteNet-server-v2.4.1-LICENSE.txt",
+      "CelesteNet-NuGet-NOTICES.txt",
+      "AspNetCore-2-LICENSE.txt",
+      "websocket-sharp-LICENSE.txt",
+      "ImageSharp-LICENSE.txt",
+      "Apache-2.0.txt",
+      "FNA-LICENSE.txt"
+    ]
+  },
+  {
+    "tag": "7zip-v25.01",
+    "title": "7zip-v25.01",
+    "file": "7z2501-linux-x64.tar.xz",
+    "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-linux-x64.tar.xz",
+    "size": 1571044,
+    "sha256": "4ca3b7c6f2f67866b92622818b58233dc70367be2f36b498eb0bdeaaa44b53f4",
+    "source": "https://github.com/ip7z/7zip.git",
+    "ref": "25.01",
+    "commit": "5e96a8279489832924056b1fa82f29d5837c9469"
+  },
+  {
+    "tag": "debian-libcom-err2-bd43e020b8",
+    "title": "libcom-err2_1.47.2-3+b12_amd64.deb",
+    "file": "libcom-err2_1.47.2-3+b12_amd64.deb",
+    "output_name": "libcom-err2_1.47.2-3-b12_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/e/e2fsprogs/libcom-err2_1.47.2-3+b12_amd64.deb",
+    "size": 25036,
+    "sha256": "bd43e020b8fed399db3eebf098111f10fba4c436fff99ccad72cc7e27c9764ec",
+    "source_files": [
+      {
+        "file": "e2fsprogs_1.47.2.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/2197a81512f3d463f450a57832798006ca920b8e",
+        "size": 9996725,
+        "sha256": "6dcd67ff9d8b13274ba3f088e4318be4f5b71412cd863524423fc49d39a6371f"
+      },
+      {
+        "file": "e2fsprogs_1.47.2.orig.tar.gz.asc",
+        "url": "https://snapshot.debian.org/file/735a4878a0e81c275808fe373a7ec67c8b7b5d99",
+        "size": 488,
+        "sha256": "2063f62a198dd3df21f789c990c2cf9b4a5de24ed55f0b78d86e97e98daffc9d"
+      },
+      {
+        "file": "e2fsprogs_1.47.2-3.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/34d330605a1b0863f8b67d1cc4abcdbf626cf735",
+        "size": 103684,
+        "sha256": "5517aae5ce5196e49fa314492f0639ad7a1692c9521d703b6c81acff77a1564e"
+      },
+      {
+        "file": "e2fsprogs_1.47.2-3.dsc",
+        "url": "https://snapshot.debian.org/file/28a1166f329eebcacd6efea5d08b84543e01ec43",
+        "size": 3035,
+        "sha256": "860abb653ecbe01a11bb7e41c9e09a45e83847bffa585f7a3d3c0f9401c9d4bb"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libei1-de3e735f2e",
+    "title": "libei1_1.3.901-1_amd64.deb",
+    "file": "libei1_1.3.901-1_amd64.deb",
+    "output_name": "libei1_1.3.901-1_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/libe/libei/libei1_1.3.901-1_amd64.deb",
+    "size": 42516,
+    "sha256": "de3e735f2ecf97cdcd51251ec5c1f84d5ff0ce9f8f822dd7b345dc293af446f0",
+    "source_files": [
+      {
+        "file": "libei_1.3.901.orig-munit.tar.bz2",
+        "url": "https://snapshot.debian.org/file/702bec455e40a965cdc8b304b7d37e660469154c",
+        "size": 24972,
+        "sha256": "2407d9d6b6bb99c4c5c7dc0ba25b760faff952c3374b68c78802e8de91b610e9"
+      },
+      {
+        "file": "libei_1.3.901.orig.tar.bz2",
+        "url": "https://snapshot.debian.org/file/bca3acb97136611aafe67a5801613683b4ebca9d",
+        "size": 182495,
+        "sha256": "ecf41a071a38d712da633b579d8afbbf2ca134cbe0ab2162172f79941ae39e81"
+      },
+      {
+        "file": "libei_1.3.901-1.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/033478cec36932278ef7ae896b22659d44ff670e",
+        "size": 5908,
+        "sha256": "762d7367b0eed1724fa02127acdf8e0ed966cbe2fc676dfea16bd5bdc273c7b8"
+      },
+      {
+        "file": "libei_1.3.901-1.dsc",
+        "url": "https://snapshot.debian.org/file/9d97c051bb699eec76e1af82e34dbad3a5b9630d",
+        "size": 2731,
+        "sha256": "09a4e31e5f697de7e804b86a2c5a4cbdf4cfd2549885d28c0d095ccc1e11b0a9"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libepoxy0-4c4c8024f2",
+    "title": "libepoxy0_1.5.10-2_amd64.deb",
+    "file": "libepoxy0_1.5.10-2_amd64.deb",
+    "output_name": "libepoxy0_1.5.10-2_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/libe/libepoxy/libepoxy0_1.5.10-2_amd64.deb",
+    "size": 192728,
+    "sha256": "4c4c8024f2175086de65bca9fdc3fbb967f2863ebf249d489c66d0c8103dd3a3",
+    "source_files": [
+      {
+        "file": "libepoxy_1.5.10.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/f86e817b293eb30ca1e26d159de3a5903ee92f54",
+        "size": 332078,
+        "sha256": "a7ced37f4102b745ac86d6a70a9da399cc139ff168ba6b8002b4d8d43c900c15"
+      },
+      {
+        "file": "libepoxy_1.5.10-2.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/8e20ad5b3f0e4b1eb809e6d43564d0e44a086e09",
+        "size": 17584,
+        "sha256": "9996e6ba287272bbdb4e297e2ca131fd0d060f30fa9bf9c3d30440c72d06b83d"
+      },
+      {
+        "file": "libepoxy_1.5.10-2.dsc",
+        "url": "https://snapshot.debian.org/file/a0c145d2854057592196939556f88e91ebf81ab4",
+        "size": 2083,
+        "sha256": "e17c2688adb989257d239d39392495e43b645863f68ef83c58b4f4f3b8a706c7"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libfontenc1-49f7330e1b",
+    "title": "libfontenc1_1.1.8-1+b2_amd64.deb",
+    "file": "libfontenc1_1.1.8-1+b2_amd64.deb",
+    "output_name": "libfontenc1_1.1.8-1-b2_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/libf/libfontenc/libfontenc1_1.1.8-1+b2_amd64.deb",
+    "size": 23328,
+    "sha256": "49f7330e1bbe3f48946fee5c07870df660374f9f77b378840d6edf1a3b3444cd",
+    "source_files": [
+      {
+        "file": "libfontenc_1.1.8.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/b47c1a09458cb9e74a1aaf6dde84aee9d9a4ba4b",
+        "size": 405168,
+        "sha256": "b55039f70959a1b2f02f4ec8db071e5170528d2c9180b30575dccf7510d7fb9f"
+      },
+      {
+        "file": "libfontenc_1.1.8.orig.tar.gz.asc",
+        "url": "https://snapshot.debian.org/file/b915bd3f552d4a143b9341f9aaa8546651ecfba2",
+        "size": 833,
+        "sha256": "3e42c5de5281768f2ba83c7519a2b572de04d4392a60167fa50a4f582d58025f"
+      },
+      {
+        "file": "libfontenc_1.1.8-1.diff.gz",
+        "url": "https://snapshot.debian.org/file/f18d4bdacfdc2c8402014f600557d4df4ffe9642",
+        "size": 12021,
+        "sha256": "3061495a0800059dbca1295be18aaf22e342d2c11e2c2317ee0a8ea02ecae209"
+      },
+      {
+        "file": "libfontenc_1.1.8-1.dsc",
+        "url": "https://snapshot.debian.org/file/a9b6daa9a4490c04fcaae2ddffdd0cbb74d764ce",
+        "size": 2288,
+        "sha256": "fc070572b06923aa72dae3fc0e6db16906eb38ac7765100abf567efe2caa404f"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libfreetype6-e4947f3291",
+    "title": "libfreetype6_2.13.3+dfsg-1+deb13u1_amd64.deb",
+    "file": "libfreetype6_2.13.3+dfsg-1+deb13u1_amd64.deb",
+    "output_name": "libfreetype6_2.13.3-dfsg-1-deb13u1_amd64.deb",
+    "url": "https://snapshot.debian.org/file/2602e72ebeb8d5aa36eb1cc60f1cabfbd7558f43",
+    "size": 452308,
+    "sha256": "e4947f3291528f03d574f2b01d5c5fc45c58c47480f32888a5cdf0f231ab584e",
+    "source_files": [
+      {
+        "file": "freetype_2.13.3+dfsg.orig-ft2demos.tar.xz",
+        "url": "https://snapshot.debian.org/file/13772801af6b9341a20300ed89f36157f2506376",
+        "size": 342404,
+        "sha256": "8775e5ffded1a885ba2ccb3ea0e82c73306a03b764080c3e4c79da15b5c9a28a"
+      },
+      {
+        "file": "freetype_2.13.3+dfsg.orig-ft2demos.tar.xz.asc",
+        "url": "https://snapshot.debian.org/file/23ef17897819135ac8f6f99f57702ae7cd24c9a4",
+        "size": 833,
+        "sha256": "931bfa17e59c0ec7db391160f43977e0907f36ea3c39d7e6063731cd4612dd51"
+      },
+      {
+        "file": "freetype_2.13.3+dfsg.orig-ft2docs.tar.xz",
+        "url": "https://snapshot.debian.org/file/7e1c8bc2bba9425864c861438fce76db76fe33c2",
+        "size": 2173852,
+        "sha256": "b7b66149bea769e226fd3d6d1eee6160e5b6beb4249b088071434fbe85fd1070"
+      },
+      {
+        "file": "freetype_2.13.3+dfsg.orig-ft2docs.tar.xz.asc",
+        "url": "https://snapshot.debian.org/file/75a45eb7bd6ee570366654ecb14327f7e948e6ce",
+        "size": 833,
+        "sha256": "65c66aec6244d247540430b21d3e80b677f1361906347a5be7fad371d46655da"
+      },
+      {
+        "file": "freetype_2.13.3+dfsg.orig.tar.xz",
+        "url": "https://snapshot.debian.org/file/66e7e402e4f262f2dbb7577734717c98cfbeb59c",
+        "size": 2201416,
+        "sha256": "686ec73cbf6783b245dd068a09ce807b729ac0f8a46dd70f7867923c32fdf4de"
+      },
+      {
+        "file": "freetype_2.13.3+dfsg-1+deb13u1.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/3bc5cd94b3515251b5d3d0874b132e509799ae09",
+        "size": 44488,
+        "sha256": "e7a07cad1b9c803457ec310bc87132429f52171c89f9126c09eb62e203c8c84b"
+      },
+      {
+        "file": "freetype_2.13.3+dfsg-1+deb13u1.dsc",
+        "url": "https://snapshot.debian.org/file/be349bca142e7e763247ee753b301d872306840b",
+        "size": 3691,
+        "sha256": "8aa6e936f4b8ce5b1ac530d3c1bc7c5c36e6432ef81385c29ce649a3ed79e8cd"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libgcrypt20-e2736abceb",
+    "title": "libgcrypt20_1.12.4-2_amd64.deb",
+    "file": "libgcrypt20_1.12.4-2_amd64.deb",
+    "output_name": "libgcrypt20_1.12.4-2_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/libg/libgcrypt20/libgcrypt20_1.12.4-2_amd64.deb",
+    "size": 935536,
+    "sha256": "e2736abceb853d036da0eb0e9f93992dcd31636fe667ef3372d203f53fe30d9c",
+    "source_files": [
+      {
+        "file": "libgcrypt20_1.12.4.orig.tar.bz2",
+        "url": "https://snapshot.debian.org/file/2907251e1dc68001fcdbeb0b73c2233fdd2dd786",
+        "size": 4473329,
+        "sha256": "d77f68f48879510e79a2f65977ccc68981781ea0923e5bdffac2a193ea3d660e"
+      },
+      {
+        "file": "libgcrypt20_1.12.4.orig.tar.bz2.asc",
+        "url": "https://snapshot.debian.org/file/92ad6d763c2001f3be7244ce3e05dc4438c2e636",
+        "size": 265,
+        "sha256": "360ef2a67ceb3b2a7f9e76faeea608a11074dd0c794e76dd4929d936b7f12884"
+      },
+      {
+        "file": "libgcrypt20_1.12.4-2.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/e395e454a5944d171791b3e8708d13c410c6c7c0",
+        "size": 39420,
+        "sha256": "30652c4806419903dfe198869c3fb7d7400886d2f1a998d6443eb93177d1f6e0"
+      },
+      {
+        "file": "libgcrypt20_1.12.4-2.dsc",
+        "url": "https://snapshot.debian.org/file/0163b5f797e045c027c73ae79d47f4f07a2a1868",
+        "size": 2962,
+        "sha256": "baf3f0684fb01ed5def3c3873d08ed8dc8b7add9994590c3d75e1fea9cd47c19"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libgpg-error0-ef30701695",
+    "title": "libgpg-error0_1.61-5_amd64.deb",
+    "file": "libgpg-error0_1.61-5_amd64.deb",
+    "output_name": "libgpg-error0_1.61-5_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/libg/libgpg-error/libgpg-error0_1.61-5_amd64.deb",
+    "size": 93060,
+    "sha256": "ef307016953fca2d257786cb323ad7c3b8b84fe9e17a64c9adeaae5d5a434d30",
+    "source_files": [
+      {
+        "file": "libgpg-error_1.61.orig.tar.bz2",
+        "url": "https://snapshot.debian.org/file/ec35eea78798a0321986168ea28d55baccd5934b",
+        "size": 1124751,
+        "sha256": "7a85413f2bc354f4f8aa832b718af122e48965e9e0eb9012ee659c13c6385c93"
+      },
+      {
+        "file": "libgpg-error_1.61.orig.tar.bz2.asc",
+        "url": "https://snapshot.debian.org/file/e844635201c909f7d2a3d3a13e12eede6adb859b",
+        "size": 464,
+        "sha256": "1da4cba04029be7cfd101de3cf8f1bd2b072bf080a9023050a09937922d6507f"
+      },
+      {
+        "file": "libgpg-error_1.61-5.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/92d5e583da59ef40cea3166a7c1fef11994e8432",
+        "size": 22544,
+        "sha256": "6792ea57f71e103f45d3fdadf1c07442b54f4d1ee44b941f7e08812afe2ce1e2"
+      },
+      {
+        "file": "libgpg-error_1.61-5.dsc",
+        "url": "https://snapshot.debian.org/file/d8e668a152c8ca2531bfd55cf4b2819820ad2811",
+        "size": 2969,
+        "sha256": "cc4fb39e6cc5215999ac454bc8a89669f9a1c368ced3356eb1554afcec02718b"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libgssapi-krb5-2-30847c1fde",
+    "title": "libgssapi-krb5-2_1.21.3-5+deb13u1_amd64.deb",
+    "file": "libgssapi-krb5-2_1.21.3-5+deb13u1_amd64.deb",
+    "output_name": "libgssapi-krb5-2_1.21.3-5-deb13u1_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/k/krb5/libgssapi-krb5-2_1.21.3-5+deb13u1_amd64.deb",
+    "size": 138356,
+    "sha256": "30847c1fde4240567d7ed3aeab4f655dd591203758b857e85e824045aae70299",
+    "source_files": [
+      {
+        "file": "krb5_1.21.3.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/3e383bbe88cbed56bdad4ba655c40abf0e961cf7",
+        "size": 9136145,
+        "sha256": "b7a4cd5ead67fb08b980b21abd150ff7217e85ea320c9ed0c6dadd304840ad35"
+      },
+      {
+        "file": "krb5_1.21.3.orig.tar.gz.asc",
+        "url": "https://snapshot.debian.org/file/bba46878ffc67fcd96821cd7b8f451b5b1b2f475",
+        "size": 833,
+        "sha256": "85047c935fe949ef2e275885451b168557b923dd13a5aab0ef8fe6acd27b94d7"
+      },
+      {
+        "file": "krb5_1.21.3-5+deb13u1.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/da5ad2ca88f2b585813f8f4bc1fa3fe8163aa1c3",
+        "size": 105252,
+        "sha256": "02b873b239fbe7ddf016dfe44deba4130673f4606c18c93da0622e2bc8500fb4"
+      },
+      {
+        "file": "krb5_1.21.3-5+deb13u1.dsc",
+        "url": "https://snapshot.debian.org/file/4b809a2645d73d6af8b6e7d8997fec286665916f",
+        "size": 4189,
+        "sha256": "d17d2840bc97fea2c2375245569ca67838a2b557ee083c6cbe42b129a317212c"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libk5crypto3-7da07ee674",
+    "title": "libk5crypto3_1.21.3-5+deb13u1_amd64.deb",
+    "file": "libk5crypto3_1.21.3-5+deb13u1_amd64.deb",
+    "output_name": "libk5crypto3_1.21.3-5-deb13u1_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/k/krb5/libk5crypto3_1.21.3-5+deb13u1_amd64.deb",
+    "size": 81152,
+    "sha256": "7da07ee674b47f1f0be7cc89317c25310086a1f1761217d0f72e6ae2c5a69b84",
+    "source_files": [
+      {
+        "file": "krb5_1.21.3.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/3e383bbe88cbed56bdad4ba655c40abf0e961cf7",
+        "size": 9136145,
+        "sha256": "b7a4cd5ead67fb08b980b21abd150ff7217e85ea320c9ed0c6dadd304840ad35"
+      },
+      {
+        "file": "krb5_1.21.3.orig.tar.gz.asc",
+        "url": "https://snapshot.debian.org/file/bba46878ffc67fcd96821cd7b8f451b5b1b2f475",
+        "size": 833,
+        "sha256": "85047c935fe949ef2e275885451b168557b923dd13a5aab0ef8fe6acd27b94d7"
+      },
+      {
+        "file": "krb5_1.21.3-5+deb13u1.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/da5ad2ca88f2b585813f8f4bc1fa3fe8163aa1c3",
+        "size": 105252,
+        "sha256": "02b873b239fbe7ddf016dfe44deba4130673f4606c18c93da0622e2bc8500fb4"
+      },
+      {
+        "file": "krb5_1.21.3-5+deb13u1.dsc",
+        "url": "https://snapshot.debian.org/file/4b809a2645d73d6af8b6e7d8997fec286665916f",
+        "size": 4189,
+        "sha256": "d17d2840bc97fea2c2375245569ca67838a2b557ee083c6cbe42b129a317212c"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libkeyutils1-0b11ad17be",
+    "title": "libkeyutils1_1.6.3-6_amd64.deb",
+    "file": "libkeyutils1_1.6.3-6_amd64.deb",
+    "output_name": "libkeyutils1_1.6.3-6_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/k/keyutils/libkeyutils1_1.6.3-6_amd64.deb",
+    "size": 9456,
+    "sha256": "0b11ad17be0300b63ad4eeb4c6450fed24d34b7b740f23e5363dcb29ee6d5eba",
+    "source_files": [
+      {
+        "file": "keyutils_1.6.3.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/7e5112d68eef5677e474d062282a0e1d1f19904c",
+        "size": 137022,
+        "sha256": "a61d5706136ae4c05bd48f86186bcfdbd88dd8bd5107e3e195c924cfc1b39bb4"
+      },
+      {
+        "file": "keyutils_1.6.3-6.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/707251ca69ad0449a57eef177fe3e9c5010640be",
+        "size": 16588,
+        "sha256": "6fc3c1217b8e92df9dff73e4919c45dff4ada5fd414ab57329af487f4476466a"
+      },
+      {
+        "file": "keyutils_1.6.3-6.dsc",
+        "url": "https://snapshot.debian.org/file/454956ba1efae8fc78ae0e38e2aaa6c1e1f91fe6",
+        "size": 2100,
+        "sha256": "e63869474c390d5d5bdee8492f7b2f4d6034ff10d8190da18593620c0f35fbf8"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libkrb5-3-47d71d6a7f",
+    "title": "libkrb5-3_1.21.3-5+deb13u1_amd64.deb",
+    "file": "libkrb5-3_1.21.3-5+deb13u1_amd64.deb",
+    "output_name": "libkrb5-3_1.21.3-5-deb13u1_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/k/krb5/libkrb5-3_1.21.3-5+deb13u1_amd64.deb",
+    "size": 326056,
+    "sha256": "47d71d6a7f2e59b9bae5f89602397594805113b95889ad18fa703cd53abafc97",
+    "source_files": [
+      {
+        "file": "krb5_1.21.3.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/3e383bbe88cbed56bdad4ba655c40abf0e961cf7",
+        "size": 9136145,
+        "sha256": "b7a4cd5ead67fb08b980b21abd150ff7217e85ea320c9ed0c6dadd304840ad35"
+      },
+      {
+        "file": "krb5_1.21.3.orig.tar.gz.asc",
+        "url": "https://snapshot.debian.org/file/bba46878ffc67fcd96821cd7b8f451b5b1b2f475",
+        "size": 833,
+        "sha256": "85047c935fe949ef2e275885451b168557b923dd13a5aab0ef8fe6acd27b94d7"
+      },
+      {
+        "file": "krb5_1.21.3-5+deb13u1.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/da5ad2ca88f2b585813f8f4bc1fa3fe8163aa1c3",
+        "size": 105252,
+        "sha256": "02b873b239fbe7ddf016dfe44deba4130673f4606c18c93da0622e2bc8500fb4"
+      },
+      {
+        "file": "krb5_1.21.3-5+deb13u1.dsc",
+        "url": "https://snapshot.debian.org/file/4b809a2645d73d6af8b6e7d8997fec286665916f",
+        "size": 4189,
+        "sha256": "d17d2840bc97fea2c2375245569ca67838a2b557ee083c6cbe42b129a317212c"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libkrb5support0-3a0acd8b37",
+    "title": "libkrb5support0_1.21.3-5+deb13u1_amd64.deb",
+    "file": "libkrb5support0_1.21.3-5+deb13u1_amd64.deb",
+    "output_name": "libkrb5support0_1.21.3-5-deb13u1_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/k/krb5/libkrb5support0_1.21.3-5+deb13u1_amd64.deb",
+    "size": 33124,
+    "sha256": "3a0acd8b37955c0e102c756b52c97df2a31f67b96453c35dab70df218d309117",
+    "source_files": [
+      {
+        "file": "krb5_1.21.3.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/3e383bbe88cbed56bdad4ba655c40abf0e961cf7",
+        "size": 9136145,
+        "sha256": "b7a4cd5ead67fb08b980b21abd150ff7217e85ea320c9ed0c6dadd304840ad35"
+      },
+      {
+        "file": "krb5_1.21.3.orig.tar.gz.asc",
+        "url": "https://snapshot.debian.org/file/bba46878ffc67fcd96821cd7b8f451b5b1b2f475",
+        "size": 833,
+        "sha256": "85047c935fe949ef2e275885451b168557b923dd13a5aab0ef8fe6acd27b94d7"
+      },
+      {
+        "file": "krb5_1.21.3-5+deb13u1.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/da5ad2ca88f2b585813f8f4bc1fa3fe8163aa1c3",
+        "size": 105252,
+        "sha256": "02b873b239fbe7ddf016dfe44deba4130673f4606c18c93da0622e2bc8500fb4"
+      },
+      {
+        "file": "krb5_1.21.3-5+deb13u1.dsc",
+        "url": "https://snapshot.debian.org/file/4b809a2645d73d6af8b6e7d8997fec286665916f",
+        "size": 4189,
+        "sha256": "d17d2840bc97fea2c2375245569ca67838a2b557ee083c6cbe42b129a317212c"
+      }
+    ]
+  },
+  {
+    "tag": "debian-liboeffis1-d61d40a3df",
+    "title": "liboeffis1_1.3.901-1_amd64.deb",
+    "file": "liboeffis1_1.3.901-1_amd64.deb",
+    "output_name": "liboeffis1_1.3.901-1_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/libe/libei/liboeffis1_1.3.901-1_amd64.deb",
+    "size": 12468,
+    "sha256": "d61d40a3dfc0b7030854237c5445f6b9b469c6c3b53a2ff1f98dfa0ae0c7b3f1",
+    "source_files": [
+      {
+        "file": "libei_1.3.901.orig-munit.tar.bz2",
+        "url": "https://snapshot.debian.org/file/702bec455e40a965cdc8b304b7d37e660469154c",
+        "size": 24972,
+        "sha256": "2407d9d6b6bb99c4c5c7dc0ba25b760faff952c3374b68c78802e8de91b610e9"
+      },
+      {
+        "file": "libei_1.3.901.orig.tar.bz2",
+        "url": "https://snapshot.debian.org/file/bca3acb97136611aafe67a5801613683b4ebca9d",
+        "size": 182495,
+        "sha256": "ecf41a071a38d712da633b579d8afbbf2ca134cbe0ab2162172f79941ae39e81"
+      },
+      {
+        "file": "libei_1.3.901-1.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/033478cec36932278ef7ae896b22659d44ff670e",
+        "size": 5908,
+        "sha256": "762d7367b0eed1724fa02127acdf8e0ed966cbe2fc676dfea16bd5bdc273c7b8"
+      },
+      {
+        "file": "libei_1.3.901-1.dsc",
+        "url": "https://snapshot.debian.org/file/9d97c051bb699eec76e1af82e34dbad3a5b9630d",
+        "size": 2731,
+        "sha256": "09a4e31e5f697de7e804b86a2c5a4cbdf4cfd2549885d28c0d095ccc1e11b0a9"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libpng16-16t64-2465b4e9fa",
+    "title": "libpng16-16t64_1.6.48-1+deb13u5_amd64.deb",
+    "file": "libpng16-16t64_1.6.48-1+deb13u5_amd64.deb",
+    "output_name": "libpng16-16t64_1.6.48-1-deb13u5_amd64.deb",
+    "url": "https://snapshot.debian.org/file/565c5c9c0d5279036bff64da652ac5f3e0f38885",
+    "size": 283204,
+    "sha256": "2465b4e9fa85cff54dc10a6da3e64074d8d9292c86e4a8f989b809d6b158e97e",
+    "source_files": [
+      {
+        "file": "libpng1.6_1.6.48.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/4a0d9412d92e7052f187ba3287875b0220466306",
+        "size": 1572923,
+        "sha256": "b17e99026055727e8cba99160c3a9a7f9af788e9f786daeadded5a42243f1dd0"
+      },
+      {
+        "file": "libpng1.6_1.6.48-1+deb13u5.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/3c5d25ad75193405cfe8c79a202c39b7d099173f",
+        "size": 52468,
+        "sha256": "b38d5929b9a6139f2ce02a0e831d0f3f5365410b050dc429ea079a73253fe97a"
+      },
+      {
+        "file": "libpng1.6_1.6.48-1+deb13u5.dsc",
+        "url": "https://snapshot.debian.org/file/b1f1da5f3d882066c7aa0eb8aa3766644cea40ef",
+        "size": 2305,
+        "sha256": "746ec351ac044becb16725b903aee2c53815da9f89630767b6edbb317a50f98e"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libtirpc3t64-ef4536c09b",
+    "title": "libtirpc3t64_1.3.6+ds-1_amd64.deb",
+    "file": "libtirpc3t64_1.3.6+ds-1_amd64.deb",
+    "output_name": "libtirpc3t64_1.3.6-ds-1_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/libt/libtirpc/libtirpc3t64_1.3.6+ds-1_amd64.deb",
+    "size": 83300,
+    "sha256": "ef4536c09bf5063554310e22d586ae90990100ba66d2fe7c35660e9e658913b6",
+    "source_files": [
+      {
+        "file": "libtirpc_1.3.6+ds.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/bf97081e84102d60e2c11216044f0a19dfa2e2a5",
+        "size": 704513,
+        "sha256": "f9eeeb368d733e11f18ddb750a41bdf9089ba5f9476404da848c2cd295624f0d"
+      },
+      {
+        "file": "libtirpc_1.3.6+ds-1.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/b03e3ed80533e70ad6e872834d42c9e589190057",
+        "size": 11924,
+        "sha256": "3aecc6669961a233b6adda8a1d2136777b68dcf64c61dd6986262199b2e5b95b"
+      },
+      {
+        "file": "libtirpc_1.3.6+ds-1.dsc",
+        "url": "https://snapshot.debian.org/file/b1514b8adbbf52ab92b7ea962036dd74b1b54512",
+        "size": 2154,
+        "sha256": "737f9f15b21f8ea4226a2aa8c18c956e69e6eb3546c4c8ec9f5194380e2cd4e6"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libxcvt0-0faccb95f5",
+    "title": "libxcvt0_0.1.3-1_amd64.deb",
+    "file": "libxcvt0_0.1.3-1_amd64.deb",
+    "output_name": "libxcvt0_0.1.3-1_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/libx/libxcvt/libxcvt0_0.1.3-1_amd64.deb",
+    "size": 5432,
+    "sha256": "0faccb95f5d306fc30c8b128572b92ff97bf59c547f1f8a46b57e0b4c6dd045b",
+    "source_files": [
+      {
+        "file": "libxcvt_0.1.3.orig.tar.xz",
+        "url": "https://snapshot.debian.org/file/2b2053ed1da6664e384971eba51bd6f60bac9179",
+        "size": 9680,
+        "sha256": "a929998a8767de7dfa36d6da4751cdbeef34ed630714f2f4a767b351f2442e01"
+      },
+      {
+        "file": "libxcvt_0.1.3.orig.tar.xz.asc",
+        "url": "https://snapshot.debian.org/file/cb2675841327a809dc1bc94d02f3057133309aca",
+        "size": 833,
+        "sha256": "03b20106adbd157637addd0fe7885662374ba077f63817738ac84b12bb51bc44"
+      },
+      {
+        "file": "libxcvt_0.1.3-1.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/267dade9fccd2db8b26f25580714a9630ef57d68",
+        "size": 16876,
+        "sha256": "97215c2120511395954ad84da144ced30e1591cea3b31cadb2cf74a91af01f5f"
+      },
+      {
+        "file": "libxcvt_0.1.3-1.dsc",
+        "url": "https://snapshot.debian.org/file/0804a2a88c56bf2d7c0d2e4ca1cd0951db90b824",
+        "size": 2328,
+        "sha256": "0c0bbf943291d35d925b99b98f61c786db4f23c25abfb77dce213c0cc019b67a"
+      }
+    ]
+  },
+  {
+    "tag": "debian-libxfont2-79a7f56e4a",
+    "title": "libxfont2_2.0.6-1+deb13u1_amd64.deb",
+    "file": "libxfont2_2.0.6-1+deb13u1_amd64.deb",
+    "output_name": "libxfont2_2.0.6-1-deb13u1_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/libx/libxfont/libxfont2_2.0.6-1+deb13u1_amd64.deb",
+    "size": 132904,
+    "sha256": "79a7f56e4a0c7b1defa706c7b1f3076f7d80aaeea9de253b2a87406253319681",
+    "source_files": [
+      {
+        "file": "libxfont_2.0.6.orig.tar.gz",
+        "url": "https://snapshot.debian.org/file/75bfe18f3c528bfb0de0ec5d10594aa90d609aeb",
+        "size": 635826,
+        "sha256": "a944df7b6837c8fa2067f6a5fc25d89b0acc4011cd0bc085106a03557fb502fc"
+      },
+      {
+        "file": "libxfont_2.0.6.orig.tar.gz.asc",
+        "url": "https://snapshot.debian.org/file/62797fc17e7ba3799a5bacf07d153d5ae65ccb82",
+        "size": 801,
+        "sha256": "debee1347d3e220968308a87155f7ea517d531a5298e668e54dfab9bf2813d1e"
+      },
+      {
+        "file": "libxfont_2.0.6-1+deb13u1.diff.gz",
+        "url": "https://snapshot.debian.org/file/81931f26fffc9c3ac8b7769729ec37954987394b",
+        "size": 38890,
+        "sha256": "ed42ef32c50c805cb420c9c96acc61af5ec297658d4e59735ab2e83b96243552"
+      },
+      {
+        "file": "libxfont_2.0.6-1+deb13u1.dsc",
+        "url": "https://snapshot.debian.org/file/36340833ad9b8be9db989076f454a42f45e57e09",
+        "size": 2581,
+        "sha256": "25d131fff652df5f70d16da165ba7f79d360cb52ce5773faa07216036817e7c8"
+      }
+    ]
+  },
+  {
+    "tag": "debian-xwayland-312acac817",
+    "title": "xwayland_24.1.15-1_amd64.deb",
+    "file": "xwayland_24.1.15-1_amd64.deb",
+    "output_name": "xwayland_24.1.15-1_amd64.deb",
+    "url": "https://deb.debian.org/debian/pool/main/x/xwayland/xwayland_24.1.15-1_amd64.deb",
+    "size": 993264,
+    "sha256": "312acac8172454463645ebaf574eb586b2a04a93d6c62349df7bf46ee3daf78d",
+    "source_files": [
+      {
+        "file": "xwayland_24.1.15.orig.tar.xz",
+        "url": "https://snapshot.debian.org/file/361f8abea282e95a87fff54c82fc8dd3509f145f",
+        "size": 1307812,
+        "sha256": "7311b4bcda22cfc19cb99680eb1c35cfc1ea885981310639f0429fe2948c122e"
+      },
+      {
+        "file": "xwayland_24.1.15.orig.tar.xz.asc",
+        "url": "https://snapshot.debian.org/file/f4ec67c18b6aed0a0039d71856fcd94a62b5ab86",
+        "size": 195,
+        "sha256": "b26cf9f5cb1e08af71195e6e4b60eea878d05668e6f64da382644e0b10ca164a"
+      },
+      {
+        "file": "xwayland_24.1.15-1.debian.tar.xz",
+        "url": "https://snapshot.debian.org/file/8360cdea261b8967fd738d92bf89a670871da1f6",
+        "size": 36180,
+        "sha256": "9cdc6aa05b1c2ab38d8daca7fbdc39c108b28e8f61650a379e3ef59740b3630e"
+      },
+      {
+        "file": "xwayland_24.1.15-1.dsc",
+        "url": "https://snapshot.debian.org/file/3940362a60bd91c3ec5517ebccec3fdff5de8e2c",
+        "size": 2557,
+        "sha256": "588f49c8095f9e1be9d20bf8ca57c647db899bd256f928a0e3eacee29aec9eb5"
+      }
+    ]
   }
 ]

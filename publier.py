@@ -1,4 +1,6 @@
 """Publish the pinned payload, notices and corresponding source in one release."""
+import base64
+import gzip
 import hashlib
 import json
 import os
@@ -22,7 +24,7 @@ def run(*args):
 
 def build(row, folder):
     name = row['file']
-    asset = folder / name
+    asset = folder / row.get('output_name', name)
     with urlopen(row['url'], timeout=90) as response:
         payload = response.read(row['size'] + 1)
     if len(payload) != row['size'] or hashlib.sha256(payload).hexdigest() != row['sha256']:
@@ -53,9 +55,23 @@ def build(row, folder):
                 return None if '.git' in Path(member.name).parts else member
             with tarfile.open(source_archive, 'w:gz') as out:
                 out.add(checkout, arcname='source', filter=source_only)
+    if row.get('source_files'):
+        with tempfile.TemporaryDirectory() as work, tarfile.open(folder / 'debian-source.tar', 'w') as archive:
+            for source in row['source_files']:
+                local = Path(work) / source['file']
+                with urlopen(source['url'], timeout=90) as stream:
+                    data = stream.read(source['size'] + 1)
+                if len(data) != source['size'] or hashlib.sha256(data).hexdigest() != source['sha256']:
+                    raise ValueError(f'Invalid Debian source: {local.name}')
+                local.write_bytes(data)
+                archive.add(local, arcname=local.name)
     for notice in row.get('notices', []):
         path = Path('notices') / notice
-        (folder / path.name).write_bytes(path.read_bytes())
+        if path.is_file():
+            data = path.read_bytes()
+        else:
+            data = gzip.decompress(base64.b64decode(Path(str(path) + '.gz.b64').read_bytes()))
+        (folder / path.name).write_bytes(data)
     totals = [f'{sha(p)}  {p.name}' for p in sorted(folder.iterdir())]
     (folder / 'SHA256SUMS').write_text('\n'.join(totals) + '\n')
     return asset
@@ -66,7 +82,7 @@ def main():
     repo = os.environ['GITHUB_REPOSITORY']
     for row in rows:
         tag = row['tag']
-        name = row.get('output', row['file'])
+        name = row.get('output', row.get('output_name', row['file']))
         expected = row.get('output_sha256', row['sha256'])
         check = subprocess.run(['gh','release','view',tag,'-R',repo,'--json','assets,isDraft'],
                                capture_output=True, text=True)
