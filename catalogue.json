@@ -777,5 +777,21 @@
     "url": "https://github.com/Pyre-Flies/D2R-Mods/releases/download/ultrawide-1.3.5%2Brev.3/Ultrawide-1.3.5%2Brev.3-PyreFly.zip",
     "size": 2273420,
     "sha256": "7f8d57adca250c3f1badbdc7cc01b439ca86057faa6cf20aab404e3a6214363b"
+  },
+  {
+    "tag": "d2rloader-1.4.1-beta",
+    "title": "D2RLoader 1.4.1-beta — D2RLoader team",
+    "file": "D2RLoader-1.4.1-beta.zip",
+    "url": "https://github.com/D2RLoader/D2RLoader/releases/download/v1.4.1-beta/D2RLoader-1.4.1-beta.zip",
+    "size": 47659910,
+    "sha256": "7c7bae39ca2be7a24afe8e968bbf6166c0e6c9152c9d68d8718988d9e4a3b03b"
+  },
+  {
+    "tag": "d2r-ultrawide-1.4.0-rev.0",
+    "title": "D2R Ultrawide 1.4.0 rev.0 — by PyreFly",
+    "file": "Ultrawide-1.4.0+rev.0-PyreFly.zip",
+    "url": "https://github.com/Pyre-Flies/D2R-Mods/releases/download/release-2026.12.02.1/Ultrawide-1.4.0%2Brev.0-PyreFly.zip",
+    "size": 2279770,
+    "sha256": "b47e943efee2eeaa85e99fdf944eb1a2869011d2b1ce1f04b0d00c1f63cb8a90"
   }
 ]
