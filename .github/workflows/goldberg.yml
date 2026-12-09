@@ -1,0 +1,38 @@
+name: Goldberg pour Borderlands GOTY
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/goldberg.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publier la DLL vérifiée et ses notices
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=goldberg-2026_09_27
+          commit=7103add7ca6ef3ef8353279219880068f2494fc8
+          source="https://github.com/Thomson67/gbe_fork/tree/$commit"
+          curl -fsSL 'https://github.com/Detanup01/gbe_fork/releases/download/release-2026_09_27/emu-win-release-vs22.7z' -o gold.7z
+          echo '300186c34f49a9ea75b33ce2af299267cc1dad0225cf45e81a229578d4e11c85  gold.7z' | sha256sum -c
+          mkdir published
+          7z x -so gold.7z release/regular/x64/steam_api64.dll > published/steam_api64.dll
+          7z x -so gold.7z release/CREDITS.md > published/CREDITS.md
+          curl -fsSL "https://raw.githubusercontent.com/Thomson67/gbe_fork/$commit/LICENSE" -o published/LICENSE
+          test -s published/CREDITS.md
+          cd published
+          echo '70d9826a402d3a78b0c07e9f7ea7c6832468a1113013f31ea570fccaa5445ea9  steam_api64.dll' | sha256sum -c
+          sha256sum steam_api64.dll LICENSE CREDITS.md > SHA256SUMS
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release download "$tag" -D ../existing
+            (cd ../existing && sha256sum -c ../published/SHA256SUMS)
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --latest=false --title 'Goldberg — Borderlands GOTY Enhanced (x64)' --notes "Unmodified regular x64 DLL. Corresponding source, dependency pins and Windows build instructions: $source. Clone https://github.com/Thomson67/gbe_fork.git, check out $commit and initialize the Windows submodules listed in its README." steam_api64.dll LICENSE CREDITS.md SHA256SUMS
+          fi
