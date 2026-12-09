@@ -753,5 +753,21 @@
         "sha256": "588f49c8095f9e1be9d20bf8ca57c647db899bd256f928a0e3eacee29aec9eb5"
       }
     ]
+  },
+  {
+    "tag": "ocarina-story-coop-v1.0.5-windows",
+    "title": "Ocarina of Time Story Co-op v1.0.5 (Windows) — by cranebeaker",
+    "file": "OcarinaStoryCoop-v1.0.5-windows.zip",
+    "url": "https://github.com/cranebeaker/ocarina-coop/releases/download/v1.0.5/OcarinaStoryCoop-v1.0.5-windows.zip",
+    "size": 24283103,
+    "sha256": "0e5bd2ddaf61bf1707ae8ee23c396c272733bfd7478fbfc8add35957c64f8742"
+  },
+  {
+    "tag": "ocarina-story-coop-v1.0.5-linux",
+    "title": "Ocarina of Time Story Co-op v1.0.5 (Linux) — by cranebeaker",
+    "file": "OcarinaStoryCoop-v1.0.5-linux.tar.gz",
+    "url": "https://github.com/cranebeaker/ocarina-coop/releases/download/v1.0.5/OcarinaStoryCoop-v1.0.5-linux.tar.gz",
+    "size": 30222967,
+    "sha256": "4a305e237487d628be52afcc3e554ad4b5551bdfc0442ece6f8d05f8b36ace60"
   }
 ]
