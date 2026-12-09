@@ -769,5 +769,13 @@
     "url": "https://github.com/cranebeaker/ocarina-coop/releases/download/v1.0.5/OcarinaStoryCoop-v1.0.5-linux.tar.gz",
     "size": 30222967,
     "sha256": "4a305e237487d628be52afcc3e554ad4b5551bdfc0442ece6f8d05f8b36ace60"
+  },
+  {
+    "tag": "d2r-ultrawide-1.3.5-rev.3",
+    "title": "D2R Ultrawide 1.3.5 rev.3 — by PyreFly",
+    "file": "Ultrawide-1.3.5+rev.3-PyreFly.zip",
+    "url": "https://github.com/Pyre-Flies/D2R-Mods/releases/download/ultrawide-1.3.5%2Brev.3/Ultrawide-1.3.5%2Brev.3-PyreFly.zip",
+    "size": 2273420,
+    "sha256": "7f8d57adca250c3f1badbdc7cc01b439ca86057faa6cf20aab404e3a6214363b"
   }
 ]
