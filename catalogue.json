@@ -1,0 +1,105 @@
+[
+  {
+    "tag": "Fable3-Coop-v2.5.1",
+    "title": "Fable3-Coop-v2.5.1",
+    "file": "Fable3-Coop-v2.5.1.zip",
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-batocera/bf9e7db93a7711906dfbc6b0a155f41e2c715469/archives/Fable3-Coop/2.5.1/Fable3-Coop-v2.5.1.zip",
+    "size": 3444187,
+    "sha256": "a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb"
+  },
+  {
+    "tag": "nfs-most-wanted-together-v1.13.0",
+    "title": "nfs-most-wanted-together-v1.13.0",
+    "file": "MWTogether.zip",
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-batocera/bf9e7db93a7711906dfbc6b0a155f41e2c715469/archives/nfs-most-wanted-together/1.13.0/MWTogether.zip",
+    "size": 526943,
+    "sha256": "7a5c4a3f9d9cf6cfb18180565fe5d9287b4c6f5b43aa05058c94d443794fe3a0"
+  },
+  {
+    "tag": "Ultimate-ASI-Loader-v10.0.4",
+    "title": "Ultimate-ASI-Loader-v10.0.4",
+    "file": "Ultimate-ASI-Loader-NoPDB.zip",
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-batocera/bf9e7db93a7711906dfbc6b0a155f41e2c715469/archives/Ultimate-ASI-Loader/10.0.4/Ultimate-ASI-Loader-NoPDB.zip",
+    "size": 1098902,
+    "sha256": "b329e2b1fec9a64e051f4bac4d5530c6092327a090564db2c25488c47a4865d6",
+    "notices": [
+      "Ultimate-ASI-Loader-LICENSE.txt"
+    ]
+  },
+  {
+    "tag": "HKMultiplayer-v0.36.2",
+    "title": "HKMultiplayer-v0.36.2",
+    "file": "HKMultiplayer-0.36.2.zip",
+    "url": "https://github.com/Yesid-Robayo/HKMultiplayerMOD/releases/download/v0.36.2/HKMultiplayer-0.36.2.zip",
+    "size": 8405392,
+    "sha256": "a760c206b4b9a0506947e263cdeb61c236f98d0a65d5a87c975ece76fad7a7ac",
+    "members": [
+      "HKMultiplayer-0.36.2/files/hollow_knight_Data/Managed/Mods/HKMultiplayer/HKMultiplayer.dll",
+      "HKMultiplayer-0.36.2/files/hollow_knight_Data/Managed/Mods/HKMultiplayer/BouncyCastle.Cryptography.dll",
+      "HKMultiplayer-0.36.2/LICENSE.txt",
+      "HKMultiplayer-0.36.2/THIRD_PARTY_NOTICES.txt"
+    ],
+    "output": "HKMultiplayer-PartyDeck-0.36.2.zip",
+    "output_sha256": "2ec20ade21e006632885886a93001f8d75383a74fff483d35187e23071f8f172",
+    "output_size": 5560128
+  },
+  {
+    "tag": "umu-bridge-2c541f4",
+    "title": "umu-bridge-2c541f4",
+    "file": "umu-root-runner.py",
+    "url": "https://raw.githubusercontent.com/Thomson67/umu-runner-toolbox/2c541f40f62f40a8c8c58d6430cd5c1731711ce7/toolbox/overlay/umu-batocera/umu-root-runner.py",
+    "size": 10604,
+    "sha256": "12d6c194bea55b0ee723a45e9379e1551cd8f9d07a1ea84263613074b60f6239"
+  },
+  {
+    "tag": "dotnet-runtime-v10.0.15",
+    "title": "dotnet-runtime-v10.0.15",
+    "file": "dotnet-runtime-10.0.15-linux-x64.tar.gz",
+    "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.15/dotnet-runtime-10.0.15-linux-x64.tar.gz",
+    "size": 36659264,
+    "sha256": "6fd6f9029008e0985271f3bd285de9efe249e38438cd2ea431e3f8a5b2420815"
+  },
+  {
+    "tag": "CelesteNet-client-v2.4.0",
+    "title": "CelesteNet-client-v2.4.0",
+    "file": "celestenetclient_v2.4.0.zip",
+    "url": "https://github.com/0x0ade/CelesteNet/releases/download/v2.4.0/celestenetclient_v2.4.0.zip",
+    "size": 522264,
+    "sha256": "5ea9097e3c91289c2fb5f3b786bdef9918009358cd8b2e95f7a18464c1504ef0",
+    "notices": [
+      "CelesteNet-client-v2.4.0-LICENSE.txt"
+    ]
+  },
+  {
+    "tag": "willow2-sdk-v3.8",
+    "title": "willow2-sdk-v3.8",
+    "file": "willow2-sdk.zip",
+    "url": "https://github.com/bl-sdk/willow2-mod-manager/releases/download/v3.8/willow2-sdk.zip",
+    "size": 12812753,
+    "sha256": "e1862ddb282cf845369c9ca1ca70ac180d6104cce25d8a133557fc74e157b4c7",
+    "source": "https://github.com/bl-sdk/willow2-mod-manager.git",
+    "commit": "9097107f8003ea3b13ef60aba501b871d53e5443",
+    "ref": "v3.8",
+    "notices": [
+      "willow2-sdk-v3.8-LICENSE.txt",
+      "CPython-3.14.6-Windows-LICENSE.txt"
+    ],
+    "submodules": true
+  },
+  {
+    "tag": "willow1-sdk-v2.3",
+    "title": "willow1-sdk-v2.3",
+    "file": "bl1-enhanced-sdk.zip",
+    "url": "https://github.com/bl-sdk/willow1-mod-manager/releases/download/v2.3/bl1-enhanced-sdk.zip",
+    "size": 30237149,
+    "sha256": "26f67146a47e5d0f88dd9ac1d346af353a55fe94970f85482d23ff47ddcab619",
+    "source": "https://github.com/bl-sdk/willow1-mod-manager.git",
+    "commit": "7a4e357332574f821178d725df66f7c7aab22248",
+    "ref": "v2.3",
+    "notices": [
+      "willow1-sdk-v2.3-LICENSE.txt",
+      "CPython-3.14.6-Windows-LICENSE.txt"
+    ],
+    "submodules": true
+  }
+]

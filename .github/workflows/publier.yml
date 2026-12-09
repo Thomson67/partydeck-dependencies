@@ -1,0 +1,17 @@
+name: Publier les archives vérifiées
+on:
+  push:
+    branches: [main]
+    paths: ['catalogue.json', 'publier.py', 'notices/**', '.github/workflows/publier.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: partydeck-mirror
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: python3 publier.py
+        env:
+          GH_TOKEN: ${{ github.token }}
