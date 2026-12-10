@@ -977,5 +977,13 @@
     "url": "https://github.com/D2RLoader/D2RLoader/releases/download/v1.4.0-beta/D2RLoader-1.4.0-beta.zip",
     "size": 47570000,
     "sha256": "a4f45cbf28b597874e802019162bb19b1a6d40336761a4c3bf6b0ce9d64c0c95"
+  },
+  {
+    "tag": "mfusepy-3.2.0",
+    "title": "mfusepy 3.2.0 — FUSE bindings for the PartyDeck D2R storage trial",
+    "file": "mfusepy-3.2.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/fd/c8/20e55f544b82799b141107eac7cf29304989549ff429254b0998aee15e30/mfusepy-3.2.0-py3-none-any.whl",
+    "size": 40247,
+    "sha256": "5cbcb155f8483e27b4bd2ac8d2b4b8c36b84b353847bef616ee8f447475baa6a"
   }
 ]
