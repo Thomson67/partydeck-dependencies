@@ -1,5 +1,22 @@
 [
   {
+    "tag": "HKMultiplayer-v0.53.2",
+    "title": "HKMultiplayer-v0.53.2",
+    "file": "HKMultiplayer-0.53.2.zip",
+    "url": "https://github.com/Yesid-Robayo/HKMultiplayerMOD/releases/download/v0.53.2/HKMultiplayer-0.53.2.zip",
+    "size": 8679093,
+    "sha256": "40a2ba88721602675ce91531278eeaffbf7d66b3331ba7a664813fef61b1d0f9",
+    "members": [
+      "HKMultiplayer-0.53.2/files/hollow_knight_Data/Managed/Mods/HKMultiplayer/HKMultiplayer.dll",
+      "HKMultiplayer-0.53.2/files/hollow_knight_Data/Managed/Mods/HKMultiplayer/BouncyCastle.Cryptography.dll",
+      "HKMultiplayer-0.53.2/LICENSE.txt",
+      "HKMultiplayer-0.53.2/THIRD_PARTY_NOTICES.txt"
+    ],
+    "output": "HKMultiplayer-PartyDeck-0.53.2.zip",
+    "output_sha256": "b39820570a300b8ec11689626c749b18ed10e91374fce036e3bb507d3f39d177",
+    "output_size": 6205939
+  },
+  {
     "tag": "Fable3-Coop-v2.5.1",
     "title": "Fable3-Coop-v2.5.1",
     "file": "Fable3-Coop-v2.5.1.zip",
