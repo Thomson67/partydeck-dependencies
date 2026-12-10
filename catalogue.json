@@ -969,5 +969,13 @@
     "url": "http://awu.fks.mybluehost.me/Waluigi.o2r",
     "size": 380999,
     "sha256": "4061370146f1680752fda02e33c1e8d8fa291b7e195990472bca9e0d384391eb"
+  },
+  {
+    "tag": "d2rloader-1.4.0-beta",
+    "title": "D2RLoader 1.4.0-beta — D2RLoader team",
+    "file": "D2RLoader-1.4.0-beta.zip",
+    "url": "https://github.com/D2RLoader/D2RLoader/releases/download/v1.4.0-beta/D2RLoader-1.4.0-beta.zip",
+    "size": 47570000,
+    "sha256": "a4f45cbf28b597874e802019162bb19b1a6d40336761a4c3bf6b0ce9d64c0c95"
   }
 ]
