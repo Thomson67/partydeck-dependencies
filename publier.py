@@ -84,13 +84,15 @@ def main():
         tag = row['tag']
         name = row.get('output', row.get('output_name', row['file']))
         expected = row.get('output_sha256', row['sha256'])
-        check = subprocess.run(['gh','release','view',tag,'-R',repo,'--json','assets,isDraft'],
+        check = subprocess.run(['gh','release','view',tag,'-R',repo,'--json','assets,isDraft,name'],
                                capture_output=True, text=True)
         if check.returncode == 0:
             release = json.loads(check.stdout)
             assets = {a['name']: a['digest'] for a in release['assets']}
             if release['isDraft'] or assets.get(name) != 'sha256:' + expected or 'SHA256SUMS' not in assets:
                 raise ValueError(f'Existing release needs review: {tag}')
+            if release['name'] != row['title']:
+                run('gh','release','edit',tag,'-R',repo,'--title',row['title'])
             continue
         if '404' not in check.stderr and 'release not found' not in check.stderr.lower():
             raise RuntimeError(check.stderr)

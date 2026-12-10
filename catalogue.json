@@ -980,7 +980,7 @@
   },
   {
     "tag": "mfusepy-3.2.0",
-    "title": "mfusepy 3.2.0 — FUSE bindings for the PartyDeck D2R storage trial",
+    "title": "mfusepy 3.2.0 — FUSE bindings for PartyDeck D2R storage",
     "file": "mfusepy-3.2.0-py3-none-any.whl",
     "url": "https://files.pythonhosted.org/packages/fd/c8/20e55f544b82799b141107eac7cf29304989549ff429254b0998aee15e30/mfusepy-3.2.0-py3-none-any.whl",
     "size": 40247,
