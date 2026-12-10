@@ -25,6 +25,14 @@
     "sha256": "a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb"
   },
   {
+    "tag": "nfs-most-wanted-together-v1.15.0",
+    "title": "Most Wanted Together 1.15.0 — StCost",
+    "file": "MWTogether.zip",
+    "url": "https://github.com/StCost/nfs-most-wanted-together/releases/download/v1.15.0/MWTogether.zip",
+    "size": 531408,
+    "sha256": "f1d2b100270d4fb648f49ca642f548ba9f75db31a0550c48872a4deb06ff7540"
+  },
+  {
     "tag": "nfs-most-wanted-together-v1.13.0",
     "title": "nfs-most-wanted-together-v1.13.0",
     "file": "MWTogether.zip",
