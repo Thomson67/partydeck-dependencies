@@ -1,0 +1,41 @@
+{
+  "name": "DyingLightScePad",
+  "version": "4.0",
+  "author": "WujekFoliarz",
+  "source": "https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD",
+  "revision": "b7d8f752f049e6501a26cfb1a1bee9e06e40acb3",
+  "release": "https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/tag/4.0",
+  "distribution": "upstream-only",
+  "resource": {
+    "DyingLightScePad-4.0.zip": {
+      "profile": "dying-light",
+      "url": "https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/download/4.0/Release.zip",
+      "size": 30655808,
+      "sha256": "906763429d4d42d4573cd46f7ddfb05e79967aa53a48f1b4ca9af002f19aa281",
+      "cache": "dying-light/4.0/DyingLightScePad-4.0.zip"
+    }
+  },
+  "files": {
+    "DyingLightScePad.asi": {
+      "size": 646656,
+      "sha256": "8624ae9e1d959208b75b2edc6ae1147e0a51763f0313a848712c5571c2280b2d"
+    },
+    "DyingLightScePad.ini": {
+      "size": 109,
+      "sha256": "a2850da0e914a3d32be532d35ab333f935f90649bce724f432592f7b655cecfc"
+    },
+    "version.dll": {
+      "size": 417792,
+      "sha256": "8466d3b6858ee29e7e0103528ce9e251ac82dc898e84f9318ae9cee2f344eeed"
+    }
+  },
+  "usb_effects": {
+    "path": "haptics/*.wav",
+    "count": 141,
+    "size": 174977570
+  },
+  "bluetooth": {
+    "Speaker": false,
+    "HapticFeedback": false
+  }
+}
