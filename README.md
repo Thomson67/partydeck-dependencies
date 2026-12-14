@@ -9,14 +9,12 @@ Ce dépôt conserve les versions utilisées par PartyDeck pour Batocera. Les paq
 3. Après la fusion sur `main`, suivez la publication dans [Actions](https://github.com/Thomson67/partydeck-dependencies/actions). Un fichier dont l’empreinte diffère interrompt la publication. Chaque release contient un fichier `SHA256SUMS`.
 4. Testez la nouvelle version avec le profil Batocera, puis mettez à jour l’entrée correspondante du catalogue PartyDeck. Les installations qui utilisent l’ancienne version peuvent toujours télécharger son archive.
 
-## Dépendances téléchargées chez l’auteur
+## Dying Light 1 · DualSense
 
-Le [manifeste de DyingLightScePad 4.0](externes/DyingLightScePad-4.0.json) décrit le mod DualSense de [WujekFoliarz](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD) pour le premier Dying Light. Son champ `resource` correspond à l’entrée du catalogue de PartyDeck pour Batocera. Il indique l’URL, la taille et l’empreinte SHA-256 du ZIP officiel. Les empreintes des fichiers internes sont celles de la version d’origine, avant adaptation des réglages Bluetooth.
+[WujekFoliarz](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD) a créé **Dying Light 1 DualSense Mod**. PartyDeck redistribue la [version 4.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/DyingLightScePad-v4.0) avec son accord. L’archive est identique au ZIP de l’auteur. La publication comprend les [crédits et notices](notices/DyingLightScePad-4.0-CREDITS.txt) et les sommes SHA-256.
 
-Le lanceur vérifie l’archive et la garde en cache. Pour préparer le jeu hors ligne depuis une installation de PartyDeck compatible, exécutez cette commande une fois avec Internet.
+Le [manifeste](externes/DyingLightScePad-4.0.json) indique les adresses du miroir et de la source, ainsi que les empreintes des fichiers avant adaptation des réglages Bluetooth. Pour mettre le mod en cache avant de jouer hors ligne, lancez cette commande depuis une installation compatible connectée à Internet.
 
 ```bash
 /userdata/system/windows-party/windows-party dependances preparer dying-light
 ```
-
-Les manifestes du dossier `externes/` restent séparés de `catalogue.json` pour éviter la republication automatique des archives concernées.

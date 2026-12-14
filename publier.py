@@ -100,7 +100,7 @@ def main():
             folder = Path(tmp)
             build(row, folder)
             run('gh','release','create',tag,'-R',repo,'--target',os.environ['GITHUB_SHA'],
-                '--title',row['title'],'--notes',row['url'],'--latest=false',*map(str,sorted(folder.iterdir())))
+                '--title',row['title'],'--notes',row.get('notes', row['url']),'--latest=false',*map(str,sorted(folder.iterdir())))
 
 
 if __name__ == '__main__':
