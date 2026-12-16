@@ -1022,5 +1022,33 @@
       "DyingLightScePad-4.0-CREDITS.txt"
     ],
     "notes": "**Dying Light 1 DualSense Mod 4.0** by [WujekFoliarz](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD).\n\nRedistributed by PartyDeck with the author's permission. The archive is identical to the [original Release.zip](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/download/4.0/Release.zip). See the attached credits for third-party notices."
+  },
+  {
+    "tag": "BO3-Local-Splitscreen-v2.8.0",
+    "title": "BO3 Local Splitscreen 2.8.0 — LocalPlayer123",
+    "file": "BO3-Local-Splitscreen-2.8.0.zip",
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-batocera/3d588c89c713a8eb1967988f29454b547d3e2192/plugins/BO3/BO3-Local-Splitscreen-2.8.0.zip",
+    "size": 188804,
+    "sha256": "db7fc37e564332c3e7b55bcbe23d93c2b7cb7db0c03cd501e873e45a30dd1376",
+    "notices": [
+      "BO3-Local-Splitscreen-2.8.0-CREDITS.md"
+    ],
+    "notes": "[BO3 Local Splitscreen 2.8.0](https://www.nexusmods.com/callofdutyblackops3/mods/53) by [LocalPlayer123](https://github.com/LocalPlayer123/BO3-4-Player-Local-Splitscreen-on-PC), uploaded by MaxiMods11. Original Nexus ZIP mirrored with permission. See the credits and the included README.txt for notices and licenses."
+  },
+  {
+    "tag": "ezz-boiii-v3.1.0",
+    "title": "ezz BOIII 3.1.0 — Ezz-lol",
+    "file": "boiii.exe",
+    "url": "https://github.com/Ezz-lol/boiii-free/releases/download/v3.1.0/boiii.exe",
+    "size": 7720960,
+    "sha256": "297f2a354c9d790c19074c0faadd4c5d7f25eb4000a0652b994f9b1cb93a46e8",
+    "source": "https://github.com/Ezz-lol/boiii-free.git",
+    "ref": "v3.1.0",
+    "commit": "4e60eb524b71535b274aa28dc67358e4ff76dcd2",
+    "submodules": true,
+    "notices": [
+      "ezz-boiii-3.1.0-LICENSE.txt"
+    ],
+    "notes": "Unmodified [ezz BOIII v3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0) by Ezz-lol and contributors. See the attached license and sources.tar.gz for the source tree including submodules. [Upstream source and build instructions](https://github.com/Ezz-lol/boiii-free/tree/4e60eb524b71535b274aa28dc67358e4ff76dcd2). The game must be installed separately."
   }
 ]

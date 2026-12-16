@@ -18,3 +18,10 @@ Le [manifeste](externes/DyingLightScePad-4.0.json) indique les adresses du miroi
 ```bash
 /userdata/system/windows-party/windows-party dependances preparer dying-light
 ```
+
+## Black Ops III
+
+- [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0) reprend le client publié par [Ezz-lol](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0), sa licence et les sources de la version correspondante avec ses sous-modules.
+- [BO3 Local Splitscreen 2.8.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/BO3-Local-Splitscreen-v2.8.0) est le mod de [LocalPlayer123](https://github.com/LocalPlayer123/BO3-4-Player-Local-Splitscreen-on-PC) publié sur [Nexus Mods](https://www.nexusmods.com/callofdutyblackops3/mods/53) par MaxiMods11. PartyDeck redistribue le ZIP d’origine avec autorisation. Voir les [crédits](notices/BO3-Local-Splitscreen-2.8.0-CREDITS.md).
+
+Ces deux archives ne contiennent ni le jeu, ni ses packs de langue, ni les sauvegardes des joueurs.
