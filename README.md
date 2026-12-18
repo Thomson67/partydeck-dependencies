@@ -25,3 +25,13 @@ Le [manifeste](externes/DyingLightScePad-4.0.json) indique les adresses du miroi
 - [BO3 Local Splitscreen 2.8.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/BO3-Local-Splitscreen-v2.8.0) est le mod de [LocalPlayer123](https://github.com/LocalPlayer123/BO3-4-Player-Local-Splitscreen-on-PC) publié sur [Nexus Mods](https://www.nexusmods.com/callofdutyblackops3/mods/53) par MaxiMods11. PartyDeck redistribue le ZIP d’origine avec autorisation. Voir les [crédits](notices/BO3-Local-Splitscreen-2.8.0-CREDITS.md).
 
 Ces deux archives ne contiennent ni le jeu, ni ses packs de langue, ni les sauvegardes des joueurs.
+
+### Compatibilité Steam pour Wine-Proton
+
+Le [manifeste du composant Steam pour BO3](externes/BO3-Steam-legacycompat-1792618285.json) référence la version `1792618285` du paquet Steam Linux `bins_misc_ubuntu12`. Il indique les deux adresses de téléchargement chez Valve, les tailles et les empreintes SHA-256 du paquet et du seul fichier utilisé, `legacycompat/SteamService.exe`.
+
+PartyDeck emporte une copie du manifeste. Si la bottle privée de J1, Steam Linux, le runner sélectionné et la copie locale ne fournissent pas déjà le composant, PartyDeck télécharge le paquet directement auprès de Valve. Il vérifie le paquet et le fichier extrait avant de le mettre en cache. Aucun autre runner n’est nécessaire.
+
+Le client et ses composants restent hébergés chez Valve. Ce dépôt conserve uniquement le manifeste de cette dépendance externe. Voir l’[accord de souscription Steam](https://store.steampowered.com/subscriber_agreement/?l=french) et le [script Proton de Valve](https://github.com/ValveSoftware/Proton/blob/proton_11.0/proton#L1114-L1123).
+
+Pour une mise à jour, créez un nouveau manifeste versionné après contrôle du [manifeste Steam Linux](https://client-update.steamstatic.com/steam_client_ubuntu12), des deux téléchargements et du fichier extrait. Reportez ce manifeste à l’identique dans `scripts/partydeck-bo3-steam.json` et mettez à jour son empreinte dans `scripts/partydeck_bo3.py` sur la branche de test de PartyDeck.
