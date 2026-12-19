@@ -1,0 +1,11 @@
+NFS MW Together does not include third-party binaries.
+
+MWTogether.asi is statically linked with the Microsoft Visual C++ runtime (/MT), which Microsoft
+allows to be redistributed as part of an application built with Visual Studio.
+
+The plugin is loaded by Ultimate ASI Loader
+https://github.com/ThirteenAG/Ultimate-ASI-Loader
+which you install separately (MIT). It is not bundled with this release.
+
+Need for Speed and Most Wanted are trademarks of Electronic Arts. NFS MW Together is an
+unofficial fan project, not affiliated with EA. No game files are included.
