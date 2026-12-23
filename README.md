@@ -24,7 +24,9 @@ Le [manifeste](externes/DyingLightScePad-4.0.json) indique les adresses du miroi
 - [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0) reprend le client publié par [Ezz-lol](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0), sa licence et les sources de la version correspondante avec ses sous-modules.
 - [BO3 Local Splitscreen 2.8.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/BO3-Local-Splitscreen-v2.8.0) est le mod de [LocalPlayer123](https://github.com/LocalPlayer123/BO3-4-Player-Local-Splitscreen-on-PC) publié sur [Nexus Mods](https://www.nexusmods.com/callofdutyblackops3/mods/53) par MaxiMods11. PartyDeck redistribue le ZIP d’origine avec autorisation. Voir les [crédits](notices/BO3-Local-Splitscreen-2.8.0-CREDITS.md).
 
-Ces deux archives ne contiennent ni le jeu, ni ses packs de langue, ni les sauvegardes des joueurs.
+- [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0) regroupe les deux modules de la [référence BO3 LAN](https://github.com/Thomson67/partydeck-batocera/tree/bo3-lan-1d02f1b). Le module 3+1 est une adaptation de Local Splitscreen 2.8.0 publiée avec autorisation. Le module 2+2 utilise la gestion native de BOIII. Le ZIP contient les sources des changements PartyDeck, les instructions de compilation et les [crédits et licences](notices/PartyDeck-BO3-LAN-1.0.0-NOTICES.txt). L’archive originale de Local Splitscreen reste distincte.
+
+Ces paquets ne contiennent ni le jeu, ni ses packs de langue, ni les sauvegardes des joueurs.
 
 ### Compatibilité Steam pour Wine-Proton
 
