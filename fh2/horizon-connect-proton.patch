@@ -1,0 +1,121 @@
+diff --git a/plugin/guards.c b/plugin/guards.c
+index b4bfba5..84a676e 100644
+--- a/plugin/guards.c
++++ b/plugin/guards.c
+@@ -30,13 +30,10 @@ static volatile LONG g_rpHits, g_glDropped, g_tsMissing, g_tlRejects, g_tlCancel
+ static BYTE *g_nearCode;
+ static SIZE_T g_nearUsed;
+ 
+-// A page just below the game image, within rel32 reach of all of its code.
++// PartyDeck, 2026-12-23. Reuse the range-checked allocator. Subtracting
++// 1.5 GiB from Proton's low addresses wrapped the unsigned loop bound.
+ static BYTE *guard_page(void) {
+-  if (g_nearCode) return g_nearCode;
+-  for (ULONG_PTR a = (ULONG_PTR)GAME_BASE - 0x10000; a > (ULONG_PTR)GAME_BASE - 0x60000000ULL; a -= 0x10000) {
+-    BYTE *p = VirtualAlloc((void *)a, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+-    if (p) { g_nearCode = p; break; }
+-  }
++  if (!g_nearCode) g_nearCode = alloc_near(GAME_BASE + 0x1042D10);
+   return g_nearCode;
+ }
+ 
+diff --git a/plugin/horizonconnect.c b/plugin/horizonconnect.c
+index 46ff682..9752f1f 100644
+--- a/plugin/horizonconnect.c
++++ b/plugin/horizonconnect.c
+@@ -19,13 +19,16 @@
+ #include <stdarg.h>
+ #include <wchar.h>
+ 
+-#define GAME_BASE ((BYTE *)0x140000000ULL)
++// PartyDeck, 2026-12-23. Keep the preferred VA only for translating RVAs.
++// Extra Options supplies the actual base, which changes under Wine/Proton.
++static BYTE *GAME_BASE = (BYTE *)0x140000000ULL;
+ 
+ static CRITICAL_SECTION g_logLock;
+ static HANDLE g_log = INVALID_HANDLE_VALUE;
+ static LARGE_INTEGER g_freq, g_t0;
+ 
+ static void logf(const char *fmt, ...) {
++  if (g_log == INVALID_HANDLE_VALUE) return;  // layout check precedes log initialization
+   char buf[2048];
+   LARGE_INTEGER t; QueryPerformanceCounter(&t);
+   int n = snprintf(buf, sizeof buf, "%9.3f [%5lu] ", (double)(t.QuadPart - g_t0.QuadPart) / g_freq.QuadPart, GetCurrentThreadId());
+@@ -347,7 +350,7 @@ static void crash_where(DWORD64 a, char *out, size_t n) {
+     GetModuleFileNameW(m, name, MAX_PATH);
+     const wchar_t *base = wcsrchr(name, L'\\'); base = base ? base + 1 : name;
+     snprintf(out, n, "%ls+%llx", base, a - (DWORD64)m);
+-  } else if (a > 0x140000000ULL && a < 0x143a18000ULL) snprintf(out, n, "game+%llx", a - 0x140000000ULL);
++  } else if (a > (ULONG_PTR)GAME_BASE && a < (ULONG_PTR)GAME_BASE + 0x3a18000) snprintf(out, n, "game+%llx", a - (ULONG_PTR)GAME_BASE);
+   else snprintf(out, n, "%llx", a);
+ }
+ // Registers and the return addresses on the stack of an exception, to HorizonConnect.log.
+@@ -364,10 +367,10 @@ static void crash_dump(EXCEPTION_POINTERS *e) {
+     for (DWORD64 *sp = (DWORD64 *)c->Rsp; shown < 24 && (DWORD64)sp < c->Rsp + 0x1000; sp++) {
+       if (!readable(sp, 8)) break;
+       DWORD64 v = *sp; HMODULE m = NULL;
+-      if (v > 0x140001000ULL && v < 0x143a18000ULL) {   // the game image (mapped by Azimuth, not a module)
++      if (v > (ULONG_PTR)GAME_BASE + 0x1000 && v < (ULONG_PTR)GAME_BASE + 0x3a18000) {   // the game image (mapped by Azimuth, not a module)
+         BYTE *r = (BYTE *)v;
+         if (readable(r - 6, 6) && (r[-5] == 0xE8 || (r[-6] == 0xFF && r[-5] == 0x15) || (r[-2] == 0xFF && (r[-1] & 0xF8) == 0xD0) || (r[-3] == 0xFF && (r[-2] & 0x38) == 0x10))) {
+-          logf("    stack +%llx: game+%llx", (DWORD64)sp - c->Rsp, v - 0x140000000ULL); shown++;
++          logf("    stack +%llx: game+%llx", (DWORD64)sp - c->Rsp, v - (ULONG_PTR)GAME_BASE); shown++;
+         }
+         continue;
+       }
+@@ -973,10 +976,19 @@ __declspec(dllexport) BOOL WINAPI FH2PluginInitialize(const Fh2PluginContext *c)
+   static LONG once;
+   if (InterlockedExchange(&once, 1)) return TRUE;
+   if (c->log_utf8) c->log_utf8("HORIZON CONNECT: " HC_VERSION " starting; log in the plugin folder (HorizonConnect.log).\r\n");
+-  if (c->game_image != (void *)GAME_BASE) {
+-    if (c->log_utf8) c->log_utf8("HORIZON CONNECT: the game image is not at 0x140000000; the mod stays off.\r\n");
++  if (!c->game_image || c->game_image_size != 0x03a18000 ||
++      !readable(c->game_image, 4096)) return FALSE;
++  const IMAGE_DOS_HEADER *dos = c->game_image;
++  if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < 0 ||
++      (unsigned)dos->e_lfanew > 4096 - sizeof(IMAGE_NT_HEADERS64)) return FALSE;
++  const IMAGE_NT_HEADERS64 *nt = (const void *)((BYTE *)c->game_image + dos->e_lfanew);
++  if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
++      nt->FileHeader.TimeDateStamp != 0x565501ed || nt->OptionalHeader.SizeOfImage != c->game_image_size ||
++      !azimuth_layout()) {
++    if (c->log_utf8) c->log_utf8("PartyDeck: expected FH2 1.0.0.64 and compatible Azimuth.\r\n");
+     return FALSE;
+   }
++  GAME_BASE = (BYTE *)c->game_image;
+   wchar_t path[MAX_PATH];
+   _snwprintf(path, MAX_PATH, L"%ls\\", c->plugins_directory);
+   g_pluginMode = 1;
+diff --git a/plugin/menu.c b/plugin/menu.c
+index 13320b3..3293238 100644
+--- a/plugin/menu.c
++++ b/plugin/menu.c
+@@ -35,7 +35,8 @@
+ #include <stdarg.h>
+ 
+ typedef void (*UiAction)(void *);
+-static unsigned char *const g_game = (unsigned char *)0x140000000ULL;
++// PartyDeck, 2026-12-23. Use the same relocated base for the menu.
++#define g_game GAME_BASE
+ 
+ enum {
+   UI_DELETE = 0x257730, UI_LANGUAGE = 0x3662990, UI_PADS = 0x365d7c8, UI_PADS_VTABLE = 0x2e7a2e8,
+@@ -1399,6 +1400,19 @@ static void hook_fire_transition(void *page, void *id) {
+   int kind = id == g_game + PUBLIC_FREEROAM_ID || id == g_game + PRIVATE_FREEROAM_ID ? 1
+            : id == g_game + PUBLIC_ROADTRIP_ID || id == g_game + PRIVATE_ROADTRIP_ID ? 2 : 0;
+   if (!kind || !g_menuReady || !g_canStartOnline) { fire_transition(page, id); return; }
++  // PartyDeck private sessions. The Social tile already chose the game mode.
++  // Leave the upstream browser and tunnel available in the online profile.
++  wchar_t target[128];
++  if (GetPrivateProfileStringW(L"PartyDeck", L"Relay", L"", target, 128, g_ini)) {
++    if (kind == 2 && !g_canStartRoadTrip) return;
++    if (!online_set_join(target)) return;
++    garage_send(target);
++    g_joinRoadTrip = kind == 2;
++    g_next = PAGE_JOIN; g_nextAt = GetTickCount64();
++    if (g_page) close_page(PAGE_JOIN);
++    logf("PartyDeck: Social -> %ls (%d)", target, kind);
++    return;
++  }
+   logf("menu: the game's %ls tile: our server list", kind == 2 ? L"Road Trip" : L"free roam");
+   g_pickKind = kind; g_fromKind = 0;
+   g_next = PAGE_LIST; g_nextAt = GetTickCount64();

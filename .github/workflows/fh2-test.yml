@@ -1,0 +1,21 @@
+name: Build the FH2 test dependencies
+'on':
+  push:
+    branches: ['test/fh2']
+    paths: ['fh2/**', '.github/workflows/fh2-test.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 fh2/test_build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HorizonConnect-Proton
+          path: out/
+          if-no-files-found: error
