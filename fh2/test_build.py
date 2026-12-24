@@ -12,6 +12,7 @@ subprocess.run(['git', 'clone', '--depth=1', '-b', 'v1.4.2',
 if subprocess.check_output(['git', '-C', source, 'rev-parse', 'HEAD']).strip() != b'fbc846d559db4caaf4ba3e065d073ae691f33893':
     raise ValueError('Horizon Connect tag changed')
 build_proton(source, out)
+subprocess.run(["python3", str(Path(__file__).with_name("test_guest.py"))], check=True)
 dll = out/'HorizonConnect-PartyDeck.dll'
 print(dll.name, dll.stat().st_size, hashlib.sha256(dll.read_bytes()).hexdigest())
 
