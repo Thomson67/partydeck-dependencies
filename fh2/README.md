@@ -14,8 +14,15 @@ reports whether player 1 has synced into Free Roam or Road Trip on UDP 5101.
 Guests wait for two consistent replies, then use the Extra Options vehicle
 callback and Horizon Connect's controller support to tap Start once when
 driving. Opening Pause manually works too. The game may ask for confirmation.
-The host, guests with AutoJoin off and the Internet mode never send that tap.
+Guests with AutoJoin off and the Internet mode never send that tap.
 The standalone Internet mode keeps the original server script.
+
+The pd3 build also starts the private activity for player 1. HostMode=1
+selects Free Roam, 2 selects Road Trip and 0 leaves creation manual. This
+only runs with OpenToLan=1 and Relay=192.168.247.11:5101. Two replies from
+the idle relay are required before the driver can start the activity.
+Timeouts never count as replies. Both roles use the same one-shot pause
+and menu transition. The plugin never presses a confirmation button.
 
 The source archive already includes the changes. Build it on Linux with
 Zig 0.14.1 using `sh tools/build.sh`, or apply horizon-connect-proton.patch

@@ -35,7 +35,7 @@ def build_proton(source, out):
         pe = struct.unpack_from('<I', data, 60)[0]
         if (data[pe:pe+6] != b'PE\x00\x00\x64\x86' or b'FH2PluginInitialize\0' not in data
                 or b'PartyDeck: Social' not in data or b'FH2PluginVehicleUpdate\0' not in data
-                or b'PartyDeck: autojoin' not in data):
+                or b'PartyDeck: autojoin' not in data or b'PartyDeck: auto host' not in data):
             raise ValueError('Invalid Horizon Connect plugin')
     package_plugin(source, out)
     for item in (patch, Path(__file__)):

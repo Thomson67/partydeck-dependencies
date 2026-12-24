@@ -50,7 +50,15 @@ int main(void){
    pd_mode=1;
    pd_follow(&pad);
    assert(!joins);
-   pd_guest=1; pd_mode=0;
+   assert(!pd_session_role(L"127.0.0.1:5101",1,1,1));
+   assert(!pd_session_role(L"friend.example:5101",0,2,1));
+   assert(!pd_session_role(pd_relay,1,0,1));
+   assert(!pd_session_role(pd_relay,1,3,1));
+   assert(!pd_session_role(pd_relay,0,1,0));
+   pd_role=pd_session_role(pd_relay,0,0,1);
+   assert(pd_role==-1 && !pd_activity(0) && !pd_activity(3));
+   assert(pd_activity(1)==1 && pd_activity(2)==2);
+   pd_mode=0;
    for(int i=0;i<80;i++, now+=50) FH2PluginVehicleUpdate(&f);
    pd_follow(&pad);
    assert(!pd_tapped && !joins);
@@ -80,7 +88,21 @@ int main(void){
    g_next=PAGE_NONE; pd_follow(&pad); assert(joins==1);
    pd_done=0; pd_mode=1; pd_follow(&pad); assert(joins==2 && !g_joinRoadTrip);
    pd_done=0; g_next=PAGE_NONE; g_lastMode=3; pd_follow(&pad); assert(joins==2 && pd_done);
-   puts("Controller readiness, one Start pulse, no phantom pad, both game modes, modal UI and repeated join checks passed.");
+   for (int host=1;host<=2;host++) {
+       pd_role=pd_session_role(pd_relay,1,host,0);
+       assert(pd_role==host && !pd_activity(-1) && !pd_activity(1) && !pd_activity(2) && !pd_activity(255));
+       g_lastMode=2; g_next=PAGE_NONE; pd_done=0; pd_tapped=0;
+       pd_mode=pd_activity(0);
+       assert(pd_mode==host);
+       now+=500;
+       for(int i=0;i<31;i++, now+=50) FH2PluginVehicleUpdate(&f);
+       assert(pd_tapped && !h_XInputGetState(0,&pad) && pad.Gamepad.wButtons==20);
+       pd_follow(&pad);
+       assert(joins==2+host && g_joinRoadTrip==(host==2) && g_next==PAGE_JOIN);
+       g_next=PAGE_NONE; pd_follow(&pad);
+       assert(joins==2+host && pd_done);
+   }
+   puts("Private host and guest roles, controller readiness, one Start pulse, no phantom pad, both modes, modal UI and one-shot joins passed.");
 }
 """
 with tempfile.TemporaryDirectory() as d:

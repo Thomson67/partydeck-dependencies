@@ -86,17 +86,30 @@ index 46ff682..9752f1f 100644
    _snwprintf(path, MAX_PATH, L"%ls\\", c->plugins_directory);
    g_pluginMode = 1;
 diff --git a/plugin/input.c b/plugin/input.c
-index 3a7b4ee..a28d4ee 100644
+index 3a7b4ee..d19362e 100644
 --- a/plugin/input.c
 +++ b/plugin/input.c
-@@ -15,9 +15,23 @@ static volatile LONG g_axis[6];          // held by the script: left trigger, ri
+@@ -15,9 +15,36 @@ static volatile LONG g_axis[6];          // held by the script: left trigger, ri
  static wchar_t g_inputScript[MAX_PATH];
  static int g_hideRealPad;                // [input] HideRealController=1: controller 0 is the script's alone
  
 +// PartyDeck uses the existing controller path only for a single Start tap.
 +// No script, simulated device or change to the assigned controller's axes.
 +static const wchar_t pd_relay[] = L"192.168.247.11:5101";
-+static int pd_guest;
++// 0 = manual, -1 = follow the host, 1/2 = host Free Roam/Road Trip.
++static int pd_role;
++static int pd_session_role(const wchar_t *target, int lan, int host_mode, int follow) {
++  if (wcscmp(target, pd_relay)) return 0;
++  if (lan) return host_mode == 1 || host_mode == 2 ? host_mode : 0;
++  return follow ? -1 : 0;
++}
++
++// A reply of zero confirms the private relay is up but J1 isn't online yet.
++// A missing response must never be treated as an idle, ready server.
++static int pd_activity(int reply) {
++  if (pd_role > 0) return reply == 0 ? pd_role : 0;
++  return pd_role < 0 && (reply == 1 || reply == 2) ? reply : 0;
++}
 +static volatile LONG pd_done, pd_mode, pd_tapped, pd_start_until;
 +
  static DWORD WINAPI h_XInputGetState(DWORD user, XState *s) {
@@ -104,7 +117,7 @@ index 3a7b4ee..a28d4ee 100644
 -  if (user != 0 || !g_inputScript[0]) return rc;
 +  if (user != 0) return rc;
 +  if (!g_inputScript[0]) {
-+    if (rc == ERROR_SUCCESS && pd_guest && !pd_done && pd_mode && pd_tapped &&
++    if (rc == ERROR_SUCCESS && pd_role && !pd_done && pd_mode && pd_tapped &&
 +        (LONG)((DWORD)pd_start_until - GetTickCount()) > 0) {
 +      s->Gamepad.wButtons |= 0x0010;  // XINPUT_GAMEPAD_START
 +      s->dwPacketNumber += 0x10000;
@@ -114,7 +127,7 @@ index 3a7b4ee..a28d4ee 100644
    if (rc != ERROR_SUCCESS || g_hideRealPad) { memset(s, 0, sizeof *s); rc = ERROR_SUCCESS; }
    WORD b = (WORD)g_injectButtons;
    if (b) s->Gamepad.wButtons |= b;
-@@ -106,12 +120,18 @@ static void input_install(const wchar_t *dir) {
+@@ -106,12 +133,19 @@ static void input_install(const wchar_t *dir) {
    wchar_t rel[MAX_PATH] = L"";
    GetPrivateProfileStringW(L"input", L"Script", L"", rel, MAX_PATH, g_ini);
    g_hideRealPad = GetPrivateProfileIntW(L"input", L"HideRealController", 0, g_ini);
@@ -122,21 +135,22 @@ index 3a7b4ee..a28d4ee 100644
 -  _snwprintf(g_inputScript, MAX_PATH, L"%ls%ls", dir, rel);
 +  wchar_t target[128];
 +  GetPrivateProfileStringW(L"PartyDeck", L"Relay", L"", target, 128, g_ini);
-+  pd_guest = !wcscmp(target, pd_relay) && GetPrivateProfileIntW(L"PartyDeck", L"AutoJoin", 0, g_ini)
-+             && !GetPrivateProfileIntW(L"online", L"OpenToLan", 0, g_ini);
-+  if (!rel[0] && !pd_guest) return;
++  pd_role = pd_session_role(target, GetPrivateProfileIntW(L"online", L"OpenToLan", 0, g_ini),
++                            GetPrivateProfileIntW(L"PartyDeck", L"HostMode", 0, g_ini),
++                            GetPrivateProfileIntW(L"PartyDeck", L"AutoJoin", 0, g_ini));
++  if (!rel[0] && !pd_role) return;
 +  if (rel[0]) _snwprintf(g_inputScript, MAX_PATH, L"%ls%ls", dir, rel);
    BYTE *az = (BYTE *)GetModuleHandleW(NULL);
    IMAGE_NT_HEADERS64 *nt = (void *)(az + ((IMAGE_DOS_HEADER *)az)->e_lfanew);
    IMAGE_DATA_DIRECTORY dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
 -  for (IMAGE_IMPORT_DESCRIPTOR *d = (void *)(az + dd.VirtualAddress); d->Name; d++) {
-+  // For a guest use only Azimuth's already-resolved gamepad function.
++  // For PartyDeck use only Azimuth's already-resolved gamepad function.
 +  // Leave the process-wide dynamic lookup path to explicit input scripts.
 +  for (IMAGE_IMPORT_DESCRIPTOR *d = (void *)(az + dd.VirtualAddress); rel[0] && d->Name; d++) {
      if (_stricmp((const char *)(az + d->Name), "KERNEL32.dll")) continue;
      ULONGLONG *names = (void *)(az + d->OriginalFirstThunk);
      void **iat = (void **)(az + d->FirstThunk);
-@@ -139,5 +159,5 @@ static void input_install(const wchar_t *dir) {
+@@ -139,5 +173,5 @@ static void input_install(const wchar_t *dir) {
      }
      logf("input: replaced %d stored XInputGetState pointer(s) in azimuth.exe", n);
    }
@@ -144,7 +158,7 @@ index 3a7b4ee..a28d4ee 100644
 +  if (rel[0]) CloseHandle(CreateThread(NULL, 0, input_script, NULL, 0, NULL));
  }
 diff --git a/plugin/menu.c b/plugin/menu.c
-index 13320b3..30329e0 100644
+index 13320b3..a809057 100644
 --- a/plugin/menu.c
 +++ b/plugin/menu.c
 @@ -35,7 +35,8 @@
@@ -157,7 +171,7 @@ index 13320b3..30329e0 100644
  
  enum {
    UI_DELETE = 0x257730, UI_LANGUAGE = 0x3662990, UI_PADS = 0x365d7c8, UI_PADS_VTABLE = 0x2e7a2e8,
-@@ -1361,13 +1362,80 @@ static void hook_pause_init(void *page) {
+@@ -1361,13 +1362,84 @@ static void hook_pause_init(void *page) {
    sample_pause_input(page, 1);
  }
  
@@ -169,7 +183,8 @@ index 13320b3..30329e0 100644
 +  WSADATA wd;
 +  if (WSAStartup(MAKEWORD(2, 2), &wd)) return 0;
 +  int previous = 0;
-+  logf("PartyDeck: waiting for player 1 on %ls", pd_relay);
++  if (pd_role > 0) logf("PartyDeck: waiting for private relay on %ls", pd_relay);
++  else logf("PartyDeck: waiting for player 1 on %ls", pd_relay);
 +  while (!pd_done) {
 +    SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 +    int mode = 0;
@@ -182,14 +197,16 @@ index 13320b3..30329e0 100644
 +          !connect(s, (struct sockaddr *)&host, sizeof host) && send(s, "PDH2?", 5, 0) == 5) {
 +        char reply[16];
 +        int n = recv(s, reply, sizeof reply, 0);
-+        if (n == 6 && !memcmp(reply, "PDH2!", 5) && (reply[5] == 1 || reply[5] == 2))
-+          mode = reply[5];
++        if (n == 6 && !memcmp(reply, "PDH2!", 5))
++          mode = pd_activity((unsigned char)reply[5]);
 +      }
 +      closesocket(s);
 +    }
 +    int ready = mode == previous ? mode : 0;
-+    if (InterlockedExchange(&pd_mode, ready) != ready && ready)
-+      logf("PartyDeck: player 1 ready (%d)", ready);
++    if (InterlockedExchange(&pd_mode, ready) != ready && ready) {
++      if (pd_role > 0) logf("PartyDeck: private relay ready (%d)", ready);
++      else logf("PartyDeck: player 1 ready (%d)", ready);
++    }
 +    previous = mode;
 +    Sleep(900);
 +  }
@@ -197,12 +214,12 @@ index 13320b3..30329e0 100644
 +  return 0;
 +}
 +
-+// Extra Options v1 vehicle callback. Only open Pause after the guest is
++// Extra Options v1 vehicle callback. Only open Pause after the driver is
 +// driving, without a held button, never in the launcher or during loading.
 +typedef struct { DWORD size, input_enabled; void *car; DWORD buttons; } PdVehicle;
 +__declspec(dllexport) void WINAPI FH2PluginVehicleUpdate(const PdVehicle *f) {
 +  static ULONGLONG since, last;
-+  if (!pd_guest || pd_done || pd_tapped || !f || f->size < sizeof *f) return;
++  if (!pd_role || pd_done || pd_tapped || !f || f->size < sizeof *f) return;
 +  if (!pd_mode || !f->car || !f->input_enabled || f->buttons) { since = 0; return; }
 +  ULONGLONG now = GetTickCount64();
 +  if (!since || now - last > 300) since = now;
@@ -213,17 +230,18 @@ index 13320b3..30329e0 100644
 +}
 +
 +static void pd_follow(void *page) {
-+  if (!pd_guest || pd_done || g_page || g_next != PAGE_NONE) return;
++  if (!pd_role || pd_done || g_page || g_next != PAGE_NONE) return;
 +  int mode = pd_mode;
 +  if (!mode || !pause_free(page)) return;
 +  if (g_lastMode == 3 || g_lastMode == 4) { InterlockedExchange(&pd_done, 1); return; }
 +  if (!g_canStartOnline || (mode == 2 && !g_canStartRoadTrip)) return;
-+  InterlockedExchange(&pd_done, 1);  // one attempt per guest, manual joins always available
++  InterlockedExchange(&pd_done, 1);  // one attempt per driver, manual joins always available
 +  if (!online_set_join(pd_relay)) { logf("PartyDeck: autojoin unavailable"); return; }
 +  garage_send(pd_relay);
 +  g_joinRoadTrip = mode == 2;
 +  g_next = PAGE_JOIN; g_nextAt = GetTickCount64();
-+  logf("PartyDeck: autojoin -> %ls (%d)", pd_relay, mode);
++  if (pd_role > 0) logf("PartyDeck: auto host -> %ls (%d)", pd_relay, mode);
++  else logf("PartyDeck: autojoin -> %ls (%d)", pd_relay, mode);
 +}
 +
  static void hook_pause_update(void *page) {
@@ -238,7 +256,7 @@ index 13320b3..30329e0 100644
        pause_restore();
        if (g_joinRoadTrip && g_canStartRoadTrip) {
          logf("menu: starting a private Road Trip (game traffic to %ls)", g_joinAddress[0] ? g_joinAddress : L"this PC's server");
-@@ -1399,6 +1467,19 @@ static void hook_fire_transition(void *page, void *id) {
+@@ -1399,6 +1471,19 @@ static void hook_fire_transition(void *page, void *id) {
    int kind = id == g_game + PUBLIC_FREEROAM_ID || id == g_game + PRIVATE_FREEROAM_ID ? 1
             : id == g_game + PUBLIC_ROADTRIP_ID || id == g_game + PRIVATE_ROADTRIP_ID ? 2 : 0;
    if (!kind || !g_menuReady || !g_canStartOnline) { fire_transition(page, id); return; }
@@ -258,11 +276,11 @@ index 13320b3..30329e0 100644
    logf("menu: the game's %ls tile: our server list", kind == 2 ? L"Road Trip" : L"free roam");
    g_pickKind = kind; g_fromKind = 0;
    g_next = PAGE_LIST; g_nextAt = GetTickCount64();
-@@ -1472,6 +1553,11 @@ static int menu_install(const wchar_t *plugin_dir) {
+@@ -1472,6 +1557,11 @@ static int menu_install(const wchar_t *plugin_dir) {
    if (g_canStartOnline && hook_tiles()) logf("menu: the game's online tiles open the server list");
    else logf("menu: the game's online tiles stay the game's (unexpected code)");
    logf("menu: ready (%ls / View in the pause menu)", g_menuKey ? g_menuKeyName : L"no key");
-+  if (pd_guest && g_canStartOnline && g_canStartRoadTrip) {
++  if (pd_role && g_canStartOnline && (pd_role == 1 || g_canStartRoadTrip)) {
 +    HANDLE t = CreateThread(NULL, 0, pd_watch_host, NULL, 0, NULL);
 +    if (t) CloseHandle(t);
 +    else logf("PartyDeck: no autojoin worker; use View or F12");
