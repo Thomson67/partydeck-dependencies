@@ -86,7 +86,7 @@ index 46ff682..9752f1f 100644
    _snwprintf(path, MAX_PATH, L"%ls\\", c->plugins_directory);
    g_pluginMode = 1;
 diff --git a/plugin/input.c b/plugin/input.c
-index 3a7b4ee..d19362e 100644
+index 3a7b4ee..d551041 100644
 --- a/plugin/input.c
 +++ b/plugin/input.c
 @@ -15,9 +15,36 @@ static volatile LONG g_axis[6];          // held by the script: left trigger, ri
@@ -96,11 +96,11 @@ index 3a7b4ee..d19362e 100644
 +// PartyDeck uses the existing controller path only for a single Start tap.
 +// No script, simulated device or change to the assigned controller's axes.
 +static const wchar_t pd_relay[] = L"192.168.247.11:5101";
-+// 0 = manual, -1 = follow the host, 1/2 = host Free Roam/Road Trip.
++// 0 = manual, -1 = follow the host, 1/2 = host Free Roam/Road Trip, 3 = ask J1.
 +static int pd_role;
 +static int pd_session_role(const wchar_t *target, int lan, int host_mode, int follow) {
 +  if (wcscmp(target, pd_relay)) return 0;
-+  if (lan) return host_mode == 1 || host_mode == 2 ? host_mode : 0;
++  if (lan) return host_mode >= 1 && host_mode <= 3 ? host_mode : 0;
 +  return follow ? -1 : 0;
 +}
 +
@@ -158,7 +158,7 @@ index 3a7b4ee..d19362e 100644
 +  if (rel[0]) CloseHandle(CreateThread(NULL, 0, input_script, NULL, 0, NULL));
  }
 diff --git a/plugin/menu.c b/plugin/menu.c
-index 13320b3..a809057 100644
+index 13320b3..4c23c89 100644
 --- a/plugin/menu.c
 +++ b/plugin/menu.c
 @@ -35,7 +35,8 @@
@@ -171,7 +171,60 @@ index 13320b3..a809057 100644
  
  enum {
    UI_DELETE = 0x257730, UI_LANGUAGE = 0x3662990, UI_PADS = 0x365d7c8, UI_PADS_VTABLE = 0x2e7a2e8,
-@@ -1361,13 +1362,84 @@ static void hook_pause_init(void *page) {
+@@ -97,7 +98,7 @@ static void menu_key_load(void) {
+ #define MAX_SERVERS 12   // what fits on the server list's page: 6 x 2 small tiles
+ #define MAX_ROWS 40
+ 
+-enum { PAGE_NONE, PAGE_LIST, PAGE_EDIT, PAGE_HOST, PAGE_JOIN, PAGE_SERVER, PAGE_KIND, PAGE_INTRO, PAGE_SERVERS };
++enum { PAGE_NONE, PAGE_LIST, PAGE_EDIT, PAGE_HOST, PAGE_JOIN, PAGE_SERVER, PAGE_KIND, PAGE_INTRO, PAGE_SERVERS, PAGE_PD_KIND };
+ enum { ROW_OWN, ROW_SERVER, ROW_ADD, ROW_HOST, ROW_NAME, ROW_ADDRESS, ROW_SAVE, ROW_CANCEL, ROW_DELETE,
+        ROW_STATUS, ROW_HOSTADDR, ROW_HOSTTOGGLE, ROW_OWNNAME, ROW_SETUP, ROW_HOSTJOIN, ROW_EMPTY, ROW_UPDATE, ROW_AGENTGONE, ROW_NEWAGENT,
+        ROW_FREEROAM, ROW_ROADTRIP, ROW_CLIP, ROW_HOSTMENU, ROW_COPYADDR, ROW_RENAME, ROW_SRVDELETE, ROW_KIND, ROW_INTRO, ROW_SERVERS };
+@@ -863,6 +864,17 @@ static int open_page(void *pause, int kind) {
+                             : k ? TR(L"A: weiter   B: zurück", L"A: next   B: back") : TR(L"A: weiter   B: Anleitung überspringen", L"A: next   B: skip the guide"),
+              steps[k].icon);
+     g_rowServer[0] = k == total - 1 ? -1 : k;   // A on the last step goes to the list
++  } else if (kind == PAGE_PD_KIND) {
++    int fr = GetPrivateProfileIntW(L"PartyDeck", L"French", 0, g_ini);
++    g_layout = LAYOUT_PICTURES;
++    title = fr ? L"PARTYDECK · PARTIE PRIVÉE" : L"PARTYDECK · PRIVATE SESSION";
++    a = fr ? L"Créer" : L"Host";
++    add_tile(rows, &n, ROW_KIND, 1, fr ? L"BALADE LIBRE" : L"FREE ROAM",
++             fr ? L"Roulez ensemble et lancez des courses à votre rythme." : L"Drive together and start races at your own pace.",
++             TILE_PICTURE(L"OnlineFreeroam"));
++    add_tile(rows, &n, ROW_KIND, 2, L"ROAD TRIP",
++             fr ? L"Votez pour une destination et participez aux épreuves." : L"Vote on a destination and compete in events.",
++             TILE_PICTURE(L"OnlineRoadtrip"));
+   } else if (kind == PAGE_KIND) {   // F12: which kind of online session, as the game's own tiles
+     g_layout = LAYOUT_PICTURES;
+     a = TR(L"Auswählen", L"Select");
+@@ -1155,6 +1167,14 @@ static int server_add(const wchar_t *address, const wchar_t *name) {
+   return 0;
+ }
+ 
++static void pd_host_choice(int mode) {
++  if (pd_role != 3 || g_pageKind != PAGE_PD_KIND || g_closeRequested ||
++      (mode != 1 && mode != 2)) return;
++  logf("PartyDeck: host choice -> %ls (%d)", pd_relay, mode);
++  garage_send(pd_relay);
++  join_address(pd_relay, mode == 2);
++}
++
+ static void action_a(int row) {
+   if (row < 0) return;
+   int sv = g_rowServer[row];
+@@ -1164,7 +1184,9 @@ static void action_a(int row) {
+   case ROW_HOSTMENU: close_page(PAGE_HOST); break;
+   case ROW_OWN: close_page(PAGE_HOST); break;   // its own page: join, address for friends, on/off, name
+   case ROW_HOSTJOIN: join_server(row, -1, g_pickKind == 2); break;
+-  case ROW_KIND: g_pickKind = sv; g_fromKind = 1; close_page(PAGE_LIST); break;
++  case ROW_KIND:
++    if (g_pageKind == PAGE_PD_KIND) { pd_host_choice(sv); break; }
++    g_pickKind = sv; g_fromKind = 1; close_page(PAGE_LIST); break;
+   case ROW_SERVERS: close_page(PAGE_SERVERS); break;   // all servers as small tiles
+   case ROW_INTRO:   // the guide's next step, or after the last the server list (it is marked as seen)
+     if (sv >= 0) { g_introStep = sv + 1; close_page(PAGE_INTRO); } else close_page(PAGE_LIST);
+@@ -1361,13 +1383,90 @@ static void hook_pause_init(void *page) {
    sample_pause_input(page, 1);
  }
  
@@ -236,6 +289,12 @@ index 13320b3..a809057 100644
 +  if (g_lastMode == 3 || g_lastMode == 4) { InterlockedExchange(&pd_done, 1); return; }
 +  if (!g_canStartOnline || (mode == 2 && !g_canStartRoadTrip)) return;
 +  InterlockedExchange(&pd_done, 1);  // one attempt per driver, manual joins always available
++  if (mode == 3) {
++    // B cancels without starting anything. Opening View later still shows the normal browser.
++    g_next = PAGE_PD_KIND; g_nextAt = GetTickCount64();
++    logf("PartyDeck: choose private activity");
++    return;
++  }
 +  if (!online_set_join(pd_relay)) { logf("PartyDeck: autojoin unavailable"); return; }
 +  garage_send(pd_relay);
 +  g_joinRoadTrip = mode == 2;
@@ -256,7 +315,7 @@ index 13320b3..a809057 100644
        pause_restore();
        if (g_joinRoadTrip && g_canStartRoadTrip) {
          logf("menu: starting a private Road Trip (game traffic to %ls)", g_joinAddress[0] ? g_joinAddress : L"this PC's server");
-@@ -1399,6 +1471,19 @@ static void hook_fire_transition(void *page, void *id) {
+@@ -1399,6 +1498,19 @@ static void hook_fire_transition(void *page, void *id) {
    int kind = id == g_game + PUBLIC_FREEROAM_ID || id == g_game + PRIVATE_FREEROAM_ID ? 1
             : id == g_game + PUBLIC_ROADTRIP_ID || id == g_game + PRIVATE_ROADTRIP_ID ? 2 : 0;
    if (!kind || !g_menuReady || !g_canStartOnline) { fire_transition(page, id); return; }
@@ -276,11 +335,12 @@ index 13320b3..a809057 100644
    logf("menu: the game's %ls tile: our server list", kind == 2 ? L"Road Trip" : L"free roam");
    g_pickKind = kind; g_fromKind = 0;
    g_next = PAGE_LIST; g_nextAt = GetTickCount64();
-@@ -1472,6 +1557,11 @@ static int menu_install(const wchar_t *plugin_dir) {
+@@ -1472,6 +1584,12 @@ static int menu_install(const wchar_t *plugin_dir) {
    if (g_canStartOnline && hook_tiles()) logf("menu: the game's online tiles open the server list");
    else logf("menu: the game's online tiles stay the game's (unexpected code)");
    logf("menu: ready (%ls / View in the pause menu)", g_menuKey ? g_menuKeyName : L"no key");
-+  if (pd_role && g_canStartOnline && (pd_role == 1 || g_canStartRoadTrip)) {
++  if (pd_role && g_canStartOnline && (pd_role == 1 || g_canStartRoadTrip) &&
++      (pd_role != 3 || g_videoButtonNext)) {
 +    HANDLE t = CreateThread(NULL, 0, pd_watch_host, NULL, 0, NULL);
 +    if (t) CloseHandle(t);
 +    else logf("PartyDeck: no autojoin worker; use View or F12");
@@ -314,3 +374,107 @@ index 058338f..9f71f1f 100644
              if data.startswith(b'FH2O?'):    # Horizon Connect's server list asks whether this server is up
                  info = {}
                  for kind, w in self.worlds.items():
+diff --git a/server/roadtrip.py b/server/roadtrip.py
+index de9a06a..68cec15 100644
+--- a/server/roadtrip.py
++++ b/server/roadtrip.py
+@@ -250,6 +250,11 @@ class RoadTrip:
+         self.pending_drive, self.drive_not_before = False, 0.0
+         self.drive_wait, self.drive_ready_at, self.drive_deadline, self.drive_ms = False, 0.0, 0.0, DRIVE_MS
+         self.last_race = self.last_loc = None
++        # This file is installed on the PartyDeck private host only. Keep the
++        # normal voting deadline if an expected seat hasn't arrived yet.
++        seats = os.environ.get('PARTYDECK_SESSION_PLAYERS', '')
++        self.party_seats = int(seats) if seats in ('2','3','4','5','6','7','8') else 2
++        self.preparing = []
+ 
+     # ---- helpers
+ 
+@@ -360,6 +365,11 @@ class RoadTrip:
+             self.start_drive()
+         if self.state == VOTE:
+             self.check_all_voted()
++        if self.state == DRIVE:
++            self.party_drive(ms)
++        if self.state == PREPARE and self.end_ms and not self.r.event_state:
++            # A waiting driver may have disconnected since the last Ready.
++            self.check_ready(ms >= self.end_ms)
+         if self.end_ms and ms >= self.end_ms:
+             if self.state == VOTE:
+                 self.finish_vote()
+@@ -368,11 +378,10 @@ class RoadTrip:
+                     self.start_drive()
+             elif self.state == DRIVE:
+                 self.state, self.end_ms = PREPARE, ms + PREPARE_MS
++                self.preparing = self.started()
+                 self.log('drive over: PrepareForEvent')
+                 self.broadcast(State=PREPARE, StateEndTime=self.end_ms)
+                 self.check_ready(False)
+-            elif self.state == PREPARE:
+-                self.check_ready(True)
+ 
+     def vote(self, peer, index):
+         if self.state != VOTE or not 0 <= index < 3 or not self.cand:
+@@ -401,7 +410,7 @@ class RoadTrip:
+         if self.state != VOTE or not self.votes or self.end_ms <= self.r.now() + ALL_VOTED_MS:
+             return
+         voters = [p for p in self.r.peers.values() if not p.is_bot]
+-        if not voters or any(p.index not in self.votes for p in voters) or self.joining():
++        if len(voters) < self.party_seats or any(p.index not in self.votes for p in voters) or self.joining():
+             return
+         self.end_ms = self.r.now() + ALL_VOTED_MS
+         self.broadcast(StateEndTime=self.end_ms)
+@@ -469,26 +478,39 @@ class RoadTrip:
+             return ''
+         peer.rt_pstate = state
+         note = f'player state {STATE_NAMES[state] if state < len(STATE_NAMES) else state}'
+-        if self.state == DRIVE:
+-            ps = self.started()
+-            arrived = [p for p in ps if getattr(p, 'rt_pstate', 0) >= ARRIVED]
+-            if ps and len(arrived) == len(ps):
+-                self.end_ms = self.r.now()
+-                self.log('everybody arrived: the drive is over')
+-            elif arrived and self.end_ms > self.r.now() + FIRST_ARRIVED_MS:
+-                self.end_ms = self.r.now() + FIRST_ARRIVED_MS
+-                self.broadcast(StateEndTime=self.end_ms)
+-                self.log(f'first arrival: the others get {FIRST_ARRIVED_MS // 1000} s')
+         return note
+ 
++    def party_drive(self, ms):
++        """Do not fast-travel a connected driver because another arrived first."""
++        ps = self.started()
++        if not ps:
++            return
++        waiting = [p for p in ps if not p.ready and p.rt_pstate != ARRIVED]
++        if not waiting:
++            self.drive_wait = False
++            self.end_ms = ms
++            self.log('everybody arrived: the drive is over')
++        elif len(ps) > 1 and self.end_ms and self.end_ms - ms <= 15_000:
++            # Keep the drive alive while a real player is on the way. A
++            # disconnected console is removed by the relay's keepalive loop.
++            self.end_ms = ms + 75_000
++            self.broadcast(StateEndTime=self.end_ms)
++            self.log('PartyDeck waiting at destination for ' + ', '.join(self.r.who(p) for p in waiting))
++
+     def takes_ready(self):
+         return self.state in (DRIVE, PREPARE) and not self.r.event_state
+ 
+     def check_ready(self, force):
+-        """PrepareForEvent: once everyone is ready (or the time is up) the event starts."""
+-        ps = self.started()
+-        ready = [p for p in ps if p.ready]
+-        if not ready or not (force or len(ready) == len(ps)):
++        """Require real Ready messages from the drivers present at preparation."""
++        ps = [p for p in self.started() if p in self.preparing]
++        ready = [p for p in ps if p.ready and p.console_id is not None]
++        if not ps or len(ready) != len(ps):
++            if force and self.started():
++                self.log(f'PartyDeck {len(ready)}/{len(ps)} ready: cancel incomplete start and vote again')
++                for p in self.started():
++                    p.ready = False
++                self.r.set_session_host(race_ready=0)
++                self.new_round()
+             return
+         self.end_ms = 0
+         self.log(f'{len(ready)}/{len(ps)} ready: the event starts')

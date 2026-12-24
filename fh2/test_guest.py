@@ -27,14 +27,18 @@ static DWORD GetTickCount(void) {return now;}
 static ULONGLONG GetTickCount64(void) {return now;}
 static LONG InterlockedExchange(volatile LONG *a, LONG v) {LONG old = *a; *a=v; return old;}
 static void *g_page = 0;
-enum {PAGE_NONE, PAGE_JOIN};
+enum {PAGE_NONE, PAGE_JOIN, PAGE_PD_KIND};
+static int g_pageKind, g_closeRequested, g_joinRequested;
 static int g_next, g_joinRoadTrip, g_lastMode=2, g_canStartOnline=1, g_canStartRoadTrip=1,joins;
 static ULONGLONG g_nextAt;
 static int pause_free(void *p){return p!=NULL;}
 static int online_set_join(const wchar_t *s) {assert(!wcscmp(s,L"192.168.247.11:5101")); joins++; return 1;}
 static void garage_send(const wchar_t *s) {(void)s;}
+static void close_page(int next) {g_next=next;g_closeRequested=1;}
 """
 program += pad[pad.index('typedef struct { WORD wButtons'):pad.index('typedef FARPROC')]
+program += menu[menu.index('static void join_address('):menu.index('// Join `server`')]
+program += menu[menu.index('static void pd_host_choice('):menu.index('static void action_a(')]
 program += menu[menu.index('typedef struct { DWORD size, input_enabled;'):menu.index('static void hook_pause_update(')]
 program += r"""
 static DWORD real_pad(DWORD id, XState *s) {
@@ -53,7 +57,7 @@ int main(void){
    assert(!pd_session_role(L"127.0.0.1:5101",1,1,1));
    assert(!pd_session_role(L"friend.example:5101",0,2,1));
    assert(!pd_session_role(pd_relay,1,0,1));
-   assert(!pd_session_role(pd_relay,1,3,1));
+   assert(!pd_session_role(pd_relay,1,4,1));
    assert(!pd_session_role(pd_relay,0,1,0));
    pd_role=pd_session_role(pd_relay,0,0,1);
    assert(pd_role==-1 && !pd_activity(0) && !pd_activity(3));
@@ -102,7 +106,23 @@ int main(void){
        g_next=PAGE_NONE; pd_follow(&pad);
        assert(joins==2+host && pd_done);
    }
-   puts("Private host and guest roles, controller readiness, one Start pulse, no phantom pad, both modes, modal UI and one-shot joins passed.");
+   pd_role=pd_session_role(pd_relay,1,3,0);
+   assert(pd_role==3 && !pd_activity(-1) && !pd_activity(1) && !pd_activity(2));
+   pd_mode=pd_activity(0);
+   for (int pick=0;pick<=2;pick++) {
+       pd_done=0; g_next=PAGE_NONE; g_pageKind=PAGE_NONE; g_closeRequested=0;
+       int before=joins;
+       pd_follow(&pad);
+       assert(g_next==PAGE_PD_KIND && pd_done && joins==before);
+       g_next=PAGE_NONE;
+       pd_host_choice(1); assert(joins==before);
+       if (!pick) { pd_follow(&pad); assert(g_next==PAGE_NONE && joins==before); continue; }
+       g_pageKind=PAGE_PD_KIND;
+       pd_host_choice(0); assert(joins==before);
+       pd_host_choice(pick); pd_host_choice(pick);
+       assert(joins==before+1 && g_joinRequested && g_next==PAGE_JOIN && g_joinRoadTrip==(pick==2));
+   }
+   puts("Private host and guest roles, one Start pulse, no phantom pad, prompt, cancel, both modes and one-shot joins passed.");
 }
 """
 with tempfile.TemporaryDirectory() as d:

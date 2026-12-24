@@ -21,8 +21,18 @@ The pd3 build also starts the private activity for player 1. HostMode=1
 selects Free Roam, 2 selects Road Trip and 0 leaves creation manual. This
 only runs with OpenToLan=1 and Relay=192.168.247.11:5101. Two replies from
 the idle relay are required before the driver can start the activity.
+The pd4 build adds HostMode=3, a one-shot two-tile prompt on player 1.
+Select the activity with the controller to host it directly. Back cancels
+and View still opens the ordinary browser. French=1 selects French labels.
 Timeouts never count as replies. Both roles use the same one-shot pause
 and menu transition. The plugin never presses a confirmation button.
+
+Only the multiplayer private host installs the pd4 server/roadtrip.py.
+It keeps the normal vote window if a seat is still joining and leaves
+everyone on the drive until all connected drivers arrive. When a driver
+pauses, resume driving or leave the session to release the others.
+An incomplete Ready handshake at the end of preparation goes back to a
+vote. The relay never sends a Ready message on a player's behalf.
 
 The source archive already includes the changes. Build it on Linux with
 Zig 0.14.1 using `sh tools/build.sh`, or apply horizon-connect-proton.patch
