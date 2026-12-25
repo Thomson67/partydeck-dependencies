@@ -13,6 +13,7 @@ def package_plugin(source, out):
         z.write(out/'HorizonConnect-PartyDeck.dll', 'HorizonConnect-PartyDeck.dll')
         z.write(source/'server/relay.py', 'relay.py')
         z.write(source/'server/roadtrip.py', 'roadtrip.py')
+        z.write(source/'server/traffic.py', 'traffic.py')
         z.write(source/'server/fh2srv.py', 'fh2srv.py')
         for notice in ('LICENSE', 'NOTICE.md'):
             z.write(source/notice, notice)

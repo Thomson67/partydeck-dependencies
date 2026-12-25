@@ -55,6 +55,17 @@ The existing user controller files and the game's files are never edited.
 Set HostMode=0 for manual hosting or AutoJoin=0 for a manual guest.
 Online mode does not enable these controls.
 
+The pd6 build allows the host one later Start retry if the first two
+attempts came before the game accepted Pause. The guest timing is unchanged.
+When using the supplied traffic.py the private relay retries handover of
+civilian cars whose owner left before another holder finished loading.
+After five seconds with no eligible holder it sends RemoveTraffic for
+those copies. The traffic summary counts unowned, reassigned and retired
+cars. This does not change player or race vehicles. PartyDeck installs this
+file only on the split-screen host. NoTraffic=1 in [PartyDeck] on that host
+selects Horizon Connect's --no-traffic option for comparison. It is off by
+default. These tests cover the server behavior, not in-game loading times.
+
 The source archive already includes the changes. Build it on Linux with
 Zig 0.14.1 using `sh tools/build.sh`, or apply horizon-connect-proton.patch
 to pristine Xyjio/horizon-connect v1.4.2 and use the same command. The publisher

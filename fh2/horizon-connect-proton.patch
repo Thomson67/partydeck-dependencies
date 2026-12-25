@@ -98,10 +98,10 @@ index 46ff682..9752f1f 100644
    _snwprintf(path, MAX_PATH, L"%ls\\", c->plugins_directory);
    g_pluginMode = 1;
 diff --git a/plugin/input.c b/plugin/input.c
-index 3a7b4ee..d5adc0f 100644
+index 3a7b4ee..9cdd062 100644
 --- a/plugin/input.c
 +++ b/plugin/input.c
-@@ -15,9 +15,74 @@ static volatile LONG g_axis[6];          // held by the script: left trigger, ri
+@@ -15,9 +15,76 @@ static volatile LONG g_axis[6];          // held by the script: left trigger, ri
  static wchar_t g_inputScript[MAX_PATH];
  static int g_hideRealPad;                // [input] HideRealController=1: controller 0 is the script's alone
  
@@ -123,7 +123,7 @@ index 3a7b4ee..d5adc0f 100644
 +}
 +// pd_mode is published by the relay worker. Keep the last consumed activity
 +// across packet loss and loading gaps, including the host leaving a lobby.
-+static volatile LONG pd_consumed, pd_mode, pd_start_until, pd_x_until;
++static volatile LONG pd_consumed, pd_mode, pd_start_until, pd_x_until, pd_start_seen;
 +static volatile LONG pd_offer, pd_request, pd_armed, pd_since;
 +static int pd_auto_confirm;
 +
@@ -171,13 +171,15 @@ index 3a7b4ee..d5adc0f 100644
 +    if (rc == ERROR_SUCCESS && press && !s->Gamepad.wButtons) {
 +      s->Gamepad.wButtons |= press;
 +      s->dwPacketNumber += 0x10000;
++      if (press == 0x0010 && !InterlockedExchange(&pd_start_seen, 1))
++        logf("PartyDeck: Start delivered via XInput");
 +    }
 +    return rc;
 +  }
    if (rc != ERROR_SUCCESS || g_hideRealPad) { memset(s, 0, sizeof *s); rc = ERROR_SUCCESS; }
    WORD b = (WORD)g_injectButtons;
    if (b) s->Gamepad.wButtons |= b;
-@@ -34,6 +99,48 @@ static DWORD WINAPI h_XInputGetState(DWORD user, XState *s) {
+@@ -34,6 +101,52 @@ static DWORD WINAPI h_XInputGetState(DWORD user, XState *s) {
    return rc;
  }
  
@@ -190,7 +192,11 @@ index 3a7b4ee..d5adc0f 100644
 +  HRESULT hr = pd_read_pad(pad, reading);
 +  if (hr == S_OK && reading && !reading->buttons) {
 +    WORD press = pd_press();
-+    if (press == 0x0010) reading->buttons = 1;    // GamepadButtons.Menu
++    if (press == 0x0010) {
++      reading->buttons = 1;    // GamepadButtons.Menu
++      if (!InterlockedExchange(&pd_start_seen, 1))
++        logf("PartyDeck: Start delivered via DualSense");
++    }
 +    if (press == 0x4000) reading->buttons = 16;   // GamepadButtons.X
 +  }
 +  return hr;
@@ -226,7 +232,7 @@ index 3a7b4ee..d5adc0f 100644
  typedef FARPROC (WINAPI *GetProcAddress_t)(HMODULE, LPCSTR);
  static GetProcAddress_t o_GetProcAddress;
  static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
-@@ -106,12 +213,24 @@ static void input_install(const wchar_t *dir) {
+@@ -106,12 +219,24 @@ static void input_install(const wchar_t *dir) {
    wchar_t rel[MAX_PATH] = L"";
    GetPrivateProfileStringW(L"input", L"Script", L"", rel, MAX_PATH, g_ini);
    g_hideRealPad = GetPrivateProfileIntW(L"input", L"HideRealController", 0, g_ini);
@@ -254,7 +260,7 @@ index 3a7b4ee..d5adc0f 100644
      if (_stricmp((const char *)(az + d->Name), "KERNEL32.dll")) continue;
      ULONGLONG *names = (void *)(az + d->OriginalFirstThunk);
      void **iat = (void **)(az + d->FirstThunk);
-@@ -139,5 +258,5 @@ static void input_install(const wchar_t *dir) {
+@@ -139,5 +264,5 @@ static void input_install(const wchar_t *dir) {
      }
      logf("input: replaced %d stored XInputGetState pointer(s) in azimuth.exe", n);
    }
@@ -262,7 +268,7 @@ index 3a7b4ee..d5adc0f 100644
 +  if (rel[0]) CloseHandle(CreateThread(NULL, 0, input_script, NULL, 0, NULL));
  }
 diff --git a/plugin/menu.c b/plugin/menu.c
-index 13320b3..e33eea8 100644
+index 13320b3..79b275f 100644
 --- a/plugin/menu.c
 +++ b/plugin/menu.c
 @@ -35,7 +35,8 @@
@@ -363,7 +369,7 @@ index 13320b3..e33eea8 100644
    case ROW_SERVERS: close_page(PAGE_SERVERS); break;   // all servers as small tiles
    case ROW_INTRO:   // the guide's next step, or after the last the server list (it is marked as seen)
      if (sv >= 0) { g_introStep = sv + 1; close_page(PAGE_INTRO); } else close_page(PAGE_LIST);
-@@ -1355,19 +1381,145 @@ static void sample_pause_input(void *page, int initial) {
+@@ -1355,19 +1381,148 @@ static void sample_pause_input(void *page, int initial) {
  }
  
  static void hook_pause_init(void *page) {
@@ -459,7 +465,9 @@ index 13320b3..e33eea8 100644
 +  if (!target || !f->car || !f->input_enabled || f->buttons) { since = 0; return; }
 +  if (!since || now - last > 300) since = now;
 +  last = now;
-+  if (now - since < 1500 || now < retry || attempts >= 2) return;
++  // The host can report vehicle updates well before the first road HUD
++  // accepts Menu. One later retry for that initial choice only.
++  if (now - since < 1500 || now < retry || attempts >= (pd_role > 0 ? 3 : 2)) return;
 +  int current = ui_mode();
 +  if (current < 1 || current > 4) { since = 0; return; }
 +  if (pd_already_there(target, current)) {
@@ -467,7 +475,8 @@ index 13320b3..e33eea8 100644
 +    return;
 +  }
 +  if (target != pd_pending()) return;
-+  retry = now + 4500;
++  retry = now + (attempts == 1 && pd_role > 0 ? 6500 : 4500);
++  InterlockedExchange(&pd_start_seen, 0);
 +  InterlockedExchange(&pd_start_until, (LONG)(now + 180));
 +  ++attempts;
 +  logf("PartyDeck: open Pause (%d), attempt %d", target, attempts);
@@ -509,7 +518,7 @@ index 13320b3..e33eea8 100644
        pause_restore();
        if (g_joinRoadTrip && g_canStartRoadTrip) {
          logf("menu: starting a private Road Trip (game traffic to %ls)", g_joinAddress[0] ? g_joinAddress : L"this PC's server");
-@@ -1399,6 +1551,19 @@ static void hook_fire_transition(void *page, void *id) {
+@@ -1399,6 +1554,19 @@ static void hook_fire_transition(void *page, void *id) {
    int kind = id == g_game + PUBLIC_FREEROAM_ID || id == g_game + PRIVATE_FREEROAM_ID ? 1
             : id == g_game + PUBLIC_ROADTRIP_ID || id == g_game + PRIVATE_ROADTRIP_ID ? 2 : 0;
    if (!kind || !g_menuReady || !g_canStartOnline) { fire_transition(page, id); return; }
@@ -529,7 +538,7 @@ index 13320b3..e33eea8 100644
    logf("menu: the game's %ls tile: our server list", kind == 2 ? L"Road Trip" : L"free roam");
    g_pickKind = kind; g_fromKind = 0;
    g_next = PAGE_LIST; g_nextAt = GetTickCount64();
-@@ -1472,6 +1637,12 @@ static int menu_install(const wchar_t *plugin_dir) {
+@@ -1472,6 +1640,12 @@ static int menu_install(const wchar_t *plugin_dir) {
    if (g_canStartOnline && hook_tiles()) logf("menu: the game's online tiles open the server list");
    else logf("menu: the game's online tiles stay the game's (unexpected code)");
    logf("menu: ready (%ls / View in the pause menu)", g_menuKey ? g_menuKeyName : L"no key");
@@ -542,6 +551,26 @@ index 13320b3..e33eea8 100644
    return 1;
  }
  
+diff --git a/plugin/online.c b/plugin/online.c
+index 6e8bc6e..f2a456d 100644
+--- a/plugin/online.c
++++ b/plugin/online.c
+@@ -181,9 +181,13 @@ static void start_local_server(void) {
+   // [online] Captures=1: the server records every request and relay message in server\captures (for debugging)
+   int lan = GetPrivateProfileIntW(L"online", L"OpenToLan", 0, g_ini);
+   int captures = GetPrivateProfileIntW(L"online", L"Captures", 0, g_ini);
+-  _snwprintf(cmd, 4 * MAX_PATH, L"\"%ls\" -I -u \"%ls\\run_server.py\" --game \"%ls\" --port %d --game-port %d --game-host %ls --leader-xuid %llu%ls",
++  wchar_t target[128];
++  GetPrivateProfileStringW(L"PartyDeck", L"Relay", L"", target, 128, g_ini);
++  int no_traffic = lan && !wcscmp(target, pd_relay) &&
++      GetPrivateProfileIntW(L"PartyDeck", L"NoTraffic", 0, g_ini) == 1;
++  _snwprintf(cmd, 4 * MAX_PATH, L"\"%ls\" -I -u \"%ls\\run_server.py\" --game \"%ls\" --port %d --game-port %d --game-host %ls --leader-xuid %llu%ls%ls",
+              py, srv, game, g_localPort, g_localPort, lan ? L"::" : L"127.0.0.1", wcstoull(g_xuid, NULL, 10),
+-             captures ? L" --captures" : L"");
++             captures ? L" --captures" : L"", no_traffic ? L" --no-traffic" : L"");
+   HANDLE p = spawn_hidden(cmd, srv, L"local server");
+   if (p) CloseHandle(p);
+ }
 diff --git a/plugin/xhr.c b/plugin/xhr.c
 index 9c45cb3..ba07987 100644
 --- a/plugin/xhr.c
@@ -741,3 +770,115 @@ index de9a06a..68cec15 100644
              return
          self.end_ms = 0
          self.log(f'{len(ready)}/{len(ps)} ready: the event starts')
+diff --git a/server/traffic.py b/server/traffic.py
+index 0200676..e962e9a 100644
+--- a/server/traffic.py
++++ b/server/traffic.py
+@@ -55,6 +55,7 @@ OWNER_BONUS, CHANGE_GAP_MS = 20, 2000.0
+ TRAFFIC_LIMIT = HARD_CAP
+ # the world's timers
+ GRANT_TIMEOUT_S, REPORT_SETTLE_S, NO_REPORT_S, JOIN_WAIT_S = 15.0, 0.5, 2.0, 15.0
++ORPHAN_GRACE_MS = 5000.0
+ SUMMARY_S, TICK_S, MAX_MESSAGES_PER_S = 30.0, 0.2, 400
+ RADIUS_KINDS = {0, 1, 2, 4, 5, 6}
+ 
+@@ -121,6 +122,7 @@ class Car:
+     def __init__(self, vid, model, universe, info, owner, changed):
+         self.vid, self.model, self.universe, self.info, self.owner = vid, model, universe, info, owner
+         self.pos, self.holders, self.changed = None, [], changed
++        self.unowned_at = None
+ 
+ 
+ class CarData:
+@@ -142,6 +144,7 @@ class Manager:
+         self.players, self.cars, self.reserved, self.requests = {}, {}, {}, {}
+         self.placing = {}
+         self.refusal, self.resent = '', False
++        self.reassigned = self.retired = 0
+ 
+     def join(self, k):
+         return self.players.setdefault(k, Player(k))
+@@ -270,7 +273,30 @@ class Manager:
+         if car and car.owner == k and pos != (0.0, 0.0, 0.0) and all(math.isfinite(x) for x in pos):
+             car.pos = pos
+ 
++    def recover_traffic(self, now):
++        """A departing owner can leave while no other holder has loaded the car.
++        Retry the handover, including for a single remaining holder. Without
++        CanTakeOwnership, a stale replica also blocks that player's next spawn.
++        The grace period starts on the first tick, not at the last handover.
++        """
++        for car in list(self.cars.values()):
++            if car.owner is not None:
++                continue
++            owner = self.next_owner(car)
++            if owner is not None:
++                self.hand_over(car, owner, now)
++                self.reassigned += 1
++            elif car.unowned_at is None:
++                car.unowned_at = now
++            elif now - car.unowned_at >= ORPHAN_GRACE_MS:
++                # Use the normal sequenced RemoveTraffic handshake. Never
++                # delete a player car or make a loading peer simulate traffic.
++                for key in list(car.holders):
++                    self.drop_car(self.players[key], car, False, now)
++                self.retired += 1
++
+     def tick(self, now):
++        self.recover_traffic(now)
+         for u in sorted({p.universe for p in self.players.values() if p.universe != -1}):
+             players = [p for p in self.players.values() if p.universe == u]
+             cars = [c for c in self.cars.values() if c.universe == u]
+@@ -285,7 +311,7 @@ class Manager:
+             reach = float(p.radius) ** 2
+             for car in cars:
+                 vid = car.vid
+-                if car.pos is None or vid in p.held or vid in p.removing or vid not in self.cars:
++                if car.owner is None or car.pos is None or vid in p.held or vid in p.removing or vid not in self.cars:
+                     continue
+                 if car.model not in p.models:
+                     continue
+@@ -304,7 +330,7 @@ class Manager:
+         by_key = {p.key: p for p in players}
+         scores, owner_score = [], {}
+         for car in cars:
+-            if len(car.holders) < 2 or now - car.changed <= CHANGE_GAP_MS:
++            if car.owner is None or len(car.holders) < 2 or now - car.changed <= CHANGE_GAP_MS:
+                 continue
+             for key in car.holders:
+                 p = by_key.get(key)
+@@ -351,7 +377,8 @@ class Manager:
+             if p is None or not self.may_spawn(p):
+                 i += 1
+                 continue
+-            vid = next((v for v in range(MAX_CARS) if v not in self.cars and v not in self.reserved), None)
++            vid = next((v for v in range(MAX_CARS) if v not in self.cars and v not in self.reserved
++                        and all(v not in player.removing for player in self.players.values())), None)
+             if vid is None:
+                 return
+             entry[1] -= 1
+@@ -403,6 +430,7 @@ class Manager:
+             self.out.remove(p.key, car.vid)
+         if car.owner == p.key:
+             car.owner = self.next_owner(car)
++            car.unowned_at = None
+             if car.owner is not None:
+                 car.changed = now
+                 self.out.take(car.owner, car.vid)
+@@ -418,7 +446,7 @@ class Manager:
+     def hand_over(self, car, k, now):
+         if car.owner is not None:
+             self.out.drop(car.owner, car.vid)
+-        car.owner, car.changed = k, now
++        car.owner, car.changed, car.unowned_at = k, now, None
+         self.out.take(k, car.vid)
+ 
+     def release(self, p, silent):
+@@ -742,4 +770,6 @@ class World:
+                  'TakeOwnership', 'DropOwnership', 'OwnershipDenied', 'LoadCarModel', 'RemoveCarModel', 'UnloadCarModel',
+                  'AllModelsSent', 'InitialJoinComplete']
+         tail = ', '.join(f'{names[k] if isinstance(k, int) and k < len(names) else k} {v}' for k, v in sorted(delta.items(), key=str)) or 'nothing'
+-        self.host.log(f'traffic: {len(m.cars)} cars, {shared} seen by 2+; {people}; sent {tail}')
++        orphaned = sum(car.owner is None for car in m.cars.values())
++        self.host.log(f'traffic: {len(m.cars)} cars, {shared} seen by 2+; {people}; '
++                      f'PartyDeck: unowned {orphaned}, reassigned {m.reassigned}, retired {m.retired}; sent {tail}')

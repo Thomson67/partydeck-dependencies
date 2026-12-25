@@ -155,7 +155,14 @@ int main(void){
    }
    pd_role=pd_session_role(pd_relay,1,3,0);
    assert(pd_role==3 && !pd_activity(-1) && !pd_activity(1) && !pd_activity(2));
+   // The loaded car on the host can precede a usable Pause menu by 12 s.
+   pd_consumed=0; pd_mode=0; drive(1);
    pd_mode=pd_activity(0);
+   drive(31); check_press(0x10,1);
+   drive(90); check_press(0x10,1);
+   drive(129); check_press(0,0);
+   drive(1); check_press(0x10,1);
+   drive(130); check_press(0,0);
    for (int pick=0;pick<=2;pick++) {
        pd_consumed=0; g_next=PAGE_NONE; g_pageKind=PAGE_NONE; g_closeRequested=0;
        int before=joins;
@@ -216,3 +223,76 @@ assert not request('PUT','first',{'members':{'me':None}})
 assert request('PUT','second',dict(game,**driver))
 assert not request('DELETE','second',{})
 print('Only allocated game sessions with this player signal an offer.')
+
+# Exercise the packaged traffic manager and the real traffic message types.
+import sys
+sys.path.insert(0, str(Path('upstream/server').resolve()))
+import traffic
+from unittest.mock import Mock
+
+
+def busy_map():
+    m = traffic.Manager(Mock())
+    for key in ('J1', 'J2'):
+        m.join(key)
+        m.set_universe(key, 0)
+        m.set_position(key, (1., 0., 1.))
+        for vid in range(15):
+            m.model_loaded(key, vid)
+    for vid in range(15):
+        key = 'J1' if vid < 14 else 'J2'
+        p = m.players[key]
+        p.granted.add(vid)
+        m.reserved[vid] = key
+        assert m.spawned(key, vid, vid, None, 0)
+        m.car_position(key, vid, (2., 0., 1.))
+        if vid < 12:
+            m.hold(m.players['J2'], m.cars[vid])
+    # A map jump retires vehicles before the second copy is ready.
+    for vid in range(12):
+        m.despawn('J1', vid, 100000)
+    for vid in range(8):
+        m.removed('J1', vid)
+    return m
+
+
+m = busy_map()
+end = 100000 + traffic.ORPHAN_GRACE_MS
+m.tick(100000)
+assert len(m.cars) == 15 and sum(c.owner is None for c in m.cars.values()) == 12
+assert all(m.cars[v].holders == ['J2'] for v in range(12))
+assert not m.players['J2'].settled()
+m.out.reset_mock()
+m.tick(end - 1)
+m.out.remove.assert_not_called()
+m.tick(end)
+assert m.retired == 12 and set(m.cars) == {12, 13, 14}
+assert m.out.remove.call_count == 12
+assert m.players['J2'].removing == set(range(12))
+assert [m.cars[n].owner for n in (12, 13, 14)] == ['J1', 'J1', 'J2']
+# Retired ids are not reused until the client acknowledges their removal.
+for vid in list(m.players['J2'].held):
+    m.can_take('J2', vid)
+assert m.players['J2'].settled()
+m.request('J2', 1)
+m.tick(end + 200)
+assert m.players['J2'].granted == {15}
+m.removed('J2', 0)
+m.withdraw('J2')
+m.request('J2', 1)
+m.tick(end + 400)
+assert m.players['J2'].granted == {0}
+# A late acknowledgement for one car is enough to get an owner again,
+# even if the player is still waiting for the rest.
+m = busy_map()
+m.tick(100000)
+m.can_take('J2', 1)
+m.tick(end)
+assert m.cars[1].owner == 'J2' and m.reassigned == 1 and m.retired == 11
+m.out.take.assert_any_call('J2', 1)
+m.tick(end + 60000)
+assert m.cars[1].owner == 'J2' and m.retired == 11
+m.leave('J2')
+m.leave('J1')
+assert not m.cars and not m.players and not m.reserved
+print('Traffic: late handover, 12 stalled cars, active owners and removal acknowledgements passed.')
