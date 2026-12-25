@@ -13,6 +13,7 @@ def package_plugin(source, out):
         z.write(out/'HorizonConnect-PartyDeck.dll', 'HorizonConnect-PartyDeck.dll')
         z.write(source/'server/relay.py', 'relay.py')
         z.write(source/'server/roadtrip.py', 'roadtrip.py')
+        z.write(source/'server/fh2srv.py', 'fh2srv.py')
         for notice in ('LICENSE', 'NOTICE.md'):
             z.write(source/notice, notice)
 
@@ -23,11 +24,16 @@ def build_proton(source, out):
     subprocess.run(['git', 'apply', '--check', str(patch)], check=True, cwd=source, env=env)
     subprocess.run(['git', 'apply', str(patch)], check=True, cwd=source, env=env)
     with tempfile.TemporaryDirectory() as work:
-        subprocess.run([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check',
-                        '--target', work, '--no-deps', '--only-binary=:all:', 'ziglang==0.14.1'],
-                       check=True, cwd=work, env=env)
+        zig = os.environ.get('ZIG')
+        if not zig:
+            subprocess.run([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check',
+                            '--target', work, '--no-deps', '--only-binary=:all:', 'ziglang==0.14.1'],
+                           check=True, cwd=work, env=env)
+            zig = str(Path(work)/'ziglang/zig')
+        if subprocess.check_output([zig, 'version'], env=env).strip() != b'0.14.1':
+            raise ValueError('Expected Zig 0.14.1')
         dll = out.resolve() / 'HorizonConnect-PartyDeck.dll'
-        subprocess.run([str(Path(work)/'ziglang/zig'), 'cc', '-target', 'x86_64-windows-gnu',
+        subprocess.run([zig, 'cc', '-target', 'x86_64-windows-gnu',
                         '-shared', '-O2', '-o', str(dll),
                         'plugin/horizonconnect.c', '-lws2_32', '-lwinhttp', '-lole32',
                         '-luser32', '-lshell32', '-ladvapi32', '-lgdi32'],
@@ -37,7 +43,8 @@ def build_proton(source, out):
         if (data[pe:pe+6] != b'PE\x00\x00\x64\x86' or b'FH2PluginInitialize\0' not in data
                 or b'PartyDeck: Social' not in data or b'FH2PluginVehicleUpdate\0' not in data
                 or b'PartyDeck: autojoin' not in data or b'PartyDeck: auto host' not in data
-                or b'PartyDeck: host choice' not in data):
+                or b'PartyDeck: host choice' not in data or b'PartyDeck: confirm private session' not in data
+                or b'PartyDeck: DualSense input' not in data):
             raise ValueError('Invalid Horizon Connect plugin')
     package_plugin(source, out)
     for item in (patch, Path(__file__)):

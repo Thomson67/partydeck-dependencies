@@ -1,4 +1,4 @@
-# FH2 on PartyDeck · 2026-12-24
+# FH2 on PartyDeck · 2026-12-26
 
 Horizon Connect 1.4.2 by Xyjio and contributors (GPL-3.0). See NOTICE.md, LICENSE
 and docs/ in the source archive for the full credits and third-party notices.
@@ -8,7 +8,7 @@ the plugin to use Extra Options' actual FH2 address under Proton, adapts the
 nearby allocation for low addresses and routes the Social tiles to the
 PartyDeck relay when configured. The normal server list remains available.
 
-The pd2 build adds an optional one-shot join for guests in private Split and
+The pd2 build originally added a one-shot join for guests in private Split and
 LAN sessions. Only the private host uses the supplied server/relay.py. It
 reports whether player 1 has synced into Free Roam or Road Trip on UDP 5101.
 Guests wait for two consistent replies, then use the Extra Options vehicle
@@ -24,8 +24,8 @@ the idle relay are required before the driver can start the activity.
 The pd4 build adds HostMode=3, a one-shot two-tile prompt on player 1.
 Select the activity with the controller to host it directly. Back cancels
 and View still opens the ordinary browser. French=1 selects French labels.
-Timeouts never count as replies. Both roles use the same one-shot pause
-and menu transition. The plugin never presses a confirmation button.
+Timeouts never count as replies. In pd4 both roles used a one-shot pause
+and menu transition with manual confirmation.
 
 Only the multiplayer private host installs the pd4 server/roadtrip.py.
 It keeps the normal vote window if a seat is still joining and leaves
@@ -33,6 +33,27 @@ everyone on the drive until all connected drivers arrive. When a driver
 pauses, resume driving or leave the session to release the others.
 An incomplete Ready handshake at the end of preparation goes back to a
 vote. The relay never sends a Ready message on a player's behalf.
+
+The pd5 build keeps the guest listener running while AutoJoin=1. It consumes
+each new synced host activity once. A missing or ambiguous reply never
+rearms the last activity. Start waits for active driving controls and
+released buttons. There is one retry if Pause has not opened. A private
+join with AutoConfirm=1 gets at most one X press. Each player's local
+fh2srv.py marks the active game session in its response to a session write.
+The plugin checks that the request belongs to the pending private join
+and waits for driving input. Manual confirmation, opening Pause and the
+start of the connection cancel the pending action. If the prompt remains,
+press X. This relies on session state and does not read the banner text.
+There is no automation of votes, car selection or race readiness.
+
+For the optional FH2-DualSense test20 controller mod, DualSense20=1 is
+set only after PartyDeck checks the local file hash. The plugin validates
+the loaded provider and its IGamepad methods, then forwards its controller
+reading with the same short Menu/X presses as on XInput. No controller
+mod code, assets or binaries are included. Unknown providers stay untouched.
+The existing user controller files and the game's files are never edited.
+Set HostMode=0 for manual hosting or AutoJoin=0 for a manual guest.
+Online mode does not enable these controls.
 
 The source archive already includes the changes. Build it on Linux with
 Zig 0.14.1 using `sh tools/build.sh`, or apply horizon-connect-proton.patch
