@@ -32,7 +32,7 @@ index b4bfba5..84a676e 100644
  }
  
 diff --git a/plugin/horizonconnect.c b/plugin/horizonconnect.c
-index 46ff682..9752f1f 100644
+index 46ff682..41549b9 100644
 --- a/plugin/horizonconnect.c
 +++ b/plugin/horizonconnect.c
 @@ -19,13 +19,16 @@
@@ -75,7 +75,22 @@ index 46ff682..9752f1f 100644
          }
          continue;
        }
-@@ -973,10 +976,19 @@ __declspec(dllexport) BOOL WINAPI FH2PluginInitialize(const Fh2PluginContext *c)
+@@ -932,7 +935,13 @@ static void start(const wchar_t *path) {
+   if (!g_pluginMode) apply_join();   // the plugin chooses the server in its list (online.c)
+   g_offlineIfUnreachable = GetPrivateProfileIntW(L"http", L"OfflineIfUnreachable", 1, g_ini);
+   g_checkTimeout = GetPrivateProfileIntW(L"http", L"CheckTimeout", 2000, g_ini);
+-  if (g_pluginMode) online_start(path);
++  if (g_pluginMode) {
++    wchar_t relay[128];
++    GetPrivateProfileStringW(L"PartyDeck", L"Relay", L"", relay, 128, g_ini);
++    pd_split = !wcscmp(relay, pd_relay) && GetPrivateProfileIntW(L"PartyDeck", L"Split", 0, g_ini) == 1;
++    pd_road_traffic = pd_split && GetPrivateProfileIntW(L"PartyDeck", L"RoadTraffic", 0, g_ini) == 1;
++    online_start(path);
++  }
+   logf("settings: ConnectivityLevel=%d FakeToken=%d FakeQos=%d FixStreams=%d Server=%ls", g_netLevel, g_fakeToken, g_fakeQos, g_fixStreams, g_httpServer);
+   if (g_httpServer[0] && g_offlineIfUnreachable) g_checkThread = CreateThread(NULL, 0, server_check, NULL, 0, NULL);
+   if (!g_pluginMode) {
+@@ -973,10 +982,19 @@ __declspec(dllexport) BOOL WINAPI FH2PluginInitialize(const Fh2PluginContext *c)
    static LONG once;
    if (InterlockedExchange(&once, 1)) return TRUE;
    if (c->log_utf8) c->log_utf8("HORIZON CONNECT: " HC_VERSION " starting; log in the plugin folder (HorizonConnect.log).\r\n");
@@ -98,10 +113,10 @@ index 46ff682..9752f1f 100644
    _snwprintf(path, MAX_PATH, L"%ls\\", c->plugins_directory);
    g_pluginMode = 1;
 diff --git a/plugin/input.c b/plugin/input.c
-index 3a7b4ee..9cdd062 100644
+index 3a7b4ee..35db698 100644
 --- a/plugin/input.c
 +++ b/plugin/input.c
-@@ -15,9 +15,76 @@ static volatile LONG g_axis[6];          // held by the script: left trigger, ri
+@@ -15,9 +15,103 @@ static volatile LONG g_axis[6];          // held by the script: left trigger, ri
  static wchar_t g_inputScript[MAX_PATH];
  static int g_hideRealPad;                // [input] HideRealController=1: controller 0 is the script's alone
  
@@ -109,6 +124,15 @@ index 3a7b4ee..9cdd062 100644
 +static const wchar_t pd_relay[] = L"192.168.247.11:5101";
 +// 0 = manual, -1 = follow the host, 1/2 = host Free Roam/Road Trip, 3 = ask J1.
 +static int pd_role;
++static int pd_split, pd_road_traffic;
++static volatile LONG pd_drive_tick;
++
++// Extra Options can stop calling the vehicle callback altogether during a load.
++// The worker must stop reporting driving even in that case, including at DWORD rollover.
++static int pd_is_driving(DWORD now) {
++  DWORD last = (DWORD)InterlockedCompareExchange(&pd_drive_tick, 0, 0);
++  return last && (DWORD)((now | 1) - last) < 400;
++}
 +static int pd_session_role(const wchar_t *target, int lan, int host_mode, int follow) {
 +  if (wcscmp(target, pd_relay)) return 0;
 +  if (lan) return host_mode >= 1 && host_mode <= 3 ? host_mode : 0;
@@ -126,6 +150,24 @@ index 3a7b4ee..9cdd062 100644
 +static volatile LONG pd_consumed, pd_mode, pd_start_until, pd_x_until, pd_start_seen;
 +static volatile LONG pd_offer, pd_request, pd_armed, pd_since;
 +static int pd_auto_confirm;
++
++// Use two matching replies, including the relay's per-lobby P1 connection
++// number on Split guests. Only the relay watcher calls this function.
++static int pd_host_reply(int mode, DWORD session) {
++  static int previous;
++  static DWORD previous_session, joined[3];
++  int ready = mode == previous && session == previous_session ? mode : 0;
++  if (pd_role < 0 && (ready == 1 || ready == 2) && session) {
++    if (joined[ready] && joined[ready] != session && pd_consumed == ready) {
++      InterlockedExchange(&pd_consumed, 0);
++      logf("PartyDeck: new player 1 session (%d)", ready);
++    }
++    joined[ready] = session;
++  }
++  previous = mode;
++  previous_session = session;
++  return ready;
++}
 +
 +static int pd_pending(void) {
 +  int mode = pd_mode;
@@ -179,7 +221,7 @@ index 3a7b4ee..9cdd062 100644
    if (rc != ERROR_SUCCESS || g_hideRealPad) { memset(s, 0, sizeof *s); rc = ERROR_SUCCESS; }
    WORD b = (WORD)g_injectButtons;
    if (b) s->Gamepad.wButtons |= b;
-@@ -34,6 +101,52 @@ static DWORD WINAPI h_XInputGetState(DWORD user, XState *s) {
+@@ -34,6 +128,52 @@ static DWORD WINAPI h_XInputGetState(DWORD user, XState *s) {
    return rc;
  }
  
@@ -232,7 +274,7 @@ index 3a7b4ee..9cdd062 100644
  typedef FARPROC (WINAPI *GetProcAddress_t)(HMODULE, LPCSTR);
  static GetProcAddress_t o_GetProcAddress;
  static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
-@@ -106,12 +219,24 @@ static void input_install(const wchar_t *dir) {
+@@ -106,12 +246,24 @@ static void input_install(const wchar_t *dir) {
    wchar_t rel[MAX_PATH] = L"";
    GetPrivateProfileStringW(L"input", L"Script", L"", rel, MAX_PATH, g_ini);
    g_hideRealPad = GetPrivateProfileIntW(L"input", L"HideRealController", 0, g_ini);
@@ -260,7 +302,7 @@ index 3a7b4ee..9cdd062 100644
      if (_stricmp((const char *)(az + d->Name), "KERNEL32.dll")) continue;
      ULONGLONG *names = (void *)(az + d->OriginalFirstThunk);
      void **iat = (void **)(az + d->FirstThunk);
-@@ -139,5 +264,5 @@ static void input_install(const wchar_t *dir) {
+@@ -139,5 +291,5 @@ static void input_install(const wchar_t *dir) {
      }
      logf("input: replaced %d stored XInputGetState pointer(s) in azimuth.exe", n);
    }
@@ -268,7 +310,7 @@ index 3a7b4ee..9cdd062 100644
 +  if (rel[0]) CloseHandle(CreateThread(NULL, 0, input_script, NULL, 0, NULL));
  }
 diff --git a/plugin/menu.c b/plugin/menu.c
-index 13320b3..79b275f 100644
+index 13320b3..843a44c 100644
 --- a/plugin/menu.c
 +++ b/plugin/menu.c
 @@ -35,7 +35,8 @@
@@ -369,7 +411,7 @@ index 13320b3..79b275f 100644
    case ROW_SERVERS: close_page(PAGE_SERVERS); break;   // all servers as small tiles
    case ROW_INTRO:   // the guide's next step, or after the last the server list (it is marked as seen)
      if (sv >= 0) { g_introStep = sv + 1; close_page(PAGE_INTRO); } else close_page(PAGE_LIST);
-@@ -1355,19 +1381,148 @@ static void sample_pause_input(void *page, int initial) {
+@@ -1355,19 +1381,173 @@ static void sample_pause_input(void *page, int initial) {
  }
  
  static void hook_pause_init(void *page) {
@@ -381,6 +423,25 @@ index 13320b3..79b275f 100644
    sample_pause_input(page, 1);
  }
  
++// In Split each seat has its own private IP. Report one driving bit from a
++// worker, never network I/O or a retained car pointer in the vehicle callback.
++static DWORD WINAPI pd_traffic_worker(void *unused) {
++  (void)unused;
++  WSADATA wd;
++  if (WSAStartup(MAKEWORD(2, 2), &wd)) return 0;
++  SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
++  if (s == INVALID_SOCKET) { WSACleanup(); return 0; }
++  struct sockaddr_in host = { 0 };
++  host.sin_family = AF_INET; host.sin_port = htons(5101);
++  host.sin_addr.s_addr = htonl(0xc0a8f70b);
++  for (;;) {
++    char msg[] = "PDT2\0";
++    msg[4] = (char)pd_is_driving(GetTickCount());
++    sendto(s, msg, 5, 0, (struct sockaddr *)&host, sizeof host);
++    Sleep(200);
++  }
++}
++
 +// PartyDeck. Query only the private host. No menu calls off the UI thread.
 +// Each reply must come from the connected relay and agree with the previous
 +// one. Ignore other drivers, loading screens and ambiguous changes of mode.
@@ -388,32 +449,35 @@ index 13320b3..79b275f 100644
 +  (void)unused;
 +  WSADATA wd;
 +  if (WSAStartup(MAKEWORD(2, 2), &wd)) return 0;
-+  int previous = 0;
++  int split_guest = pd_split && pd_role < 0;
 +  if (pd_role > 0) logf("PartyDeck: waiting for private relay on %ls", pd_relay);
 +  else logf("PartyDeck: waiting for player 1 on %ls", pd_relay);
 +  while (pd_role < 0 || !pd_consumed) {
 +    SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 +    int mode = 0;
++    DWORD session = 0;
 +    if (s != INVALID_SOCKET) {
 +      struct sockaddr_in host = { 0 };
 +      host.sin_family = AF_INET; host.sin_port = htons(5101);
 +      host.sin_addr.s_addr = htonl(0xc0a8f70b);  // 192.168.247.11
 +      DWORD timeout = 650;
 +      if (!setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout) &&
-+          !connect(s, (struct sockaddr *)&host, sizeof host) && send(s, "PDH2?", 5, 0) == 5) {
++          !connect(s, (struct sockaddr *)&host, sizeof host) && send(s, split_guest ? "PDS2?" : "PDH2?", 5, 0) == 5) {
 +        char reply[16];
 +        int n = recv(s, reply, sizeof reply, 0);
-+        if (n == 6 && !memcmp(reply, "PDH2!", 5))
++        if (split_guest && n == 10 && !memcmp(reply, "PDS2!", 5)) {
++          memcpy(&session, reply + 6, 4);
++          if (session) mode = pd_activity((unsigned char)reply[5]);
++        } else if (!split_guest && n == 6 && !memcmp(reply, "PDH2!", 5))
 +          mode = pd_activity((unsigned char)reply[5]);
 +      }
 +      closesocket(s);
 +    }
-+    int ready = mode == previous ? mode : 0;
++    int ready = pd_host_reply(mode, session);
 +    if (InterlockedExchange(&pd_mode, ready) != ready && ready) {
 +      if (pd_role > 0) logf("PartyDeck: private relay ready (%d)", ready);
 +      else if (ready != pd_consumed) logf("PartyDeck: player 1 ready (%d)", ready);
 +    }
-+    previous = mode;
 +    Sleep(900);
 +  }
 +  WSACleanup();
@@ -430,7 +494,10 @@ index 13320b3..79b275f 100644
 +__declspec(dllexport) void WINAPI FH2PluginVehicleUpdate(const PdVehicle *f) {
 +  static ULONGLONG since, last, retry;
 +  static int pending, attempts, seen;
-+  if (!pd_role || g_inputScript[0] || !f || f->size < sizeof *f) return;
++  if (!f || f->size < sizeof *f) return;
++  if (pd_road_traffic)
++    InterlockedExchange(&pd_drive_tick, f->car && f->input_enabled ? (LONG)(GetTickCount() | 1) : 0);
++  if (!pd_role || g_inputScript[0]) return;
 +  if (!seen && f->car && f->input_enabled) {
 +    seen = 1;
 +    logf("PartyDeck: local driving input ready");
@@ -518,7 +585,7 @@ index 13320b3..79b275f 100644
        pause_restore();
        if (g_joinRoadTrip && g_canStartRoadTrip) {
          logf("menu: starting a private Road Trip (game traffic to %ls)", g_joinAddress[0] ? g_joinAddress : L"this PC's server");
-@@ -1399,6 +1554,19 @@ static void hook_fire_transition(void *page, void *id) {
+@@ -1399,6 +1579,19 @@ static void hook_fire_transition(void *page, void *id) {
    int kind = id == g_game + PUBLIC_FREEROAM_ID || id == g_game + PRIVATE_FREEROAM_ID ? 1
             : id == g_game + PUBLIC_ROADTRIP_ID || id == g_game + PRIVATE_ROADTRIP_ID ? 2 : 0;
    if (!kind || !g_menuReady || !g_canStartOnline) { fire_transition(page, id); return; }
@@ -538,10 +605,15 @@ index 13320b3..79b275f 100644
    logf("menu: the game's %ls tile: our server list", kind == 2 ? L"Road Trip" : L"free roam");
    g_pickKind = kind; g_fromKind = 0;
    g_next = PAGE_LIST; g_nextAt = GetTickCount64();
-@@ -1472,6 +1640,12 @@ static int menu_install(const wchar_t *plugin_dir) {
+@@ -1472,6 +1665,17 @@ static int menu_install(const wchar_t *plugin_dir) {
    if (g_canStartOnline && hook_tiles()) logf("menu: the game's online tiles open the server list");
    else logf("menu: the game's online tiles stay the game's (unexpected code)");
    logf("menu: ready (%ls / View in the pause menu)", g_menuKey ? g_menuKeyName : L"no key");
++  if (pd_road_traffic) {
++    HANDLE t = CreateThread(NULL, 0, pd_traffic_worker, NULL, 0, NULL);
++    if (t) CloseHandle(t);
++    else logf("PartyDeck: driving state unavailable; traffic stays suspended");
++  }
 +  if (pd_role && g_canStartOnline && (pd_role == 1 || g_canStartRoadTrip) &&
 +      (pd_role != 3 || g_videoButtonNext)) {
 +    HANDLE t = CreateThread(NULL, 0, pd_watch_host, NULL, 0, NULL);
@@ -552,10 +624,10 @@ index 13320b3..79b275f 100644
  }
  
 diff --git a/plugin/online.c b/plugin/online.c
-index 6e8bc6e..f2a456d 100644
+index 6e8bc6e..259acf7 100644
 --- a/plugin/online.c
 +++ b/plugin/online.c
-@@ -181,9 +181,13 @@ static void start_local_server(void) {
+@@ -181,9 +181,14 @@ static void start_local_server(void) {
    // [online] Captures=1: the server records every request and relay message in server\captures (for debugging)
    int lan = GetPrivateProfileIntW(L"online", L"OpenToLan", 0, g_ini);
    int captures = GetPrivateProfileIntW(L"online", L"Captures", 0, g_ini);
@@ -567,7 +639,8 @@ index 6e8bc6e..f2a456d 100644
 +  _snwprintf(cmd, 4 * MAX_PATH, L"\"%ls\" -I -u \"%ls\\run_server.py\" --game \"%ls\" --port %d --game-port %d --game-host %ls --leader-xuid %llu%ls%ls",
               py, srv, game, g_localPort, g_localPort, lan ? L"::" : L"127.0.0.1", wcstoull(g_xuid, NULL, 10),
 -             captures ? L" --captures" : L"");
-+             captures ? L" --captures" : L"", no_traffic ? L" --no-traffic" : L"");
++             captures ? L" --captures" : L"", no_traffic ? L" --no-traffic" :
++             (lan && pd_road_traffic ? L" --road-traffic" : L""));
    HANDLE p = spawn_hidden(cmd, srv, L"local server");
    if (p) CloseHandle(p);
  }
@@ -594,10 +667,18 @@ index 9c45cb3..ba07987 100644
    s->lpVtbl->Release(s);
  done:
 diff --git a/server/fh2srv.py b/server/fh2srv.py
-index 2f636b0..59bd01f 100644
+index 2f636b0..1449444 100644
 --- a/server/fh2srv.py
 +++ b/server/fh2srv.py
-@@ -376,6 +376,17 @@ def relay_names(relay_addr):
+@@ -19,6 +19,7 @@ ap.add_argument('--game-host', default='127.0.0.1', help="the relay's address: 1
+ ap.add_argument('--mirror', type=float, help='testing alone: send each console itself back as a ghost player, its car this many seconds late')
+ ap.add_argument('--start-hour', type=float, default=10.0, help='time of day (0-24) when the server starts; a game day lasts 30 minutes')
+ ap.add_argument('--no-traffic', action='store_true', help='no online traffic (the consoles get no cars to show)')
++ap.add_argument('--road-traffic', action='store_true', help='PartyDeck Split: only while driving outside events')
+ ap.add_argument('--leader-xuid', type=int, help="the host's player id: its console is the session leader (crown) when it joins")
+ ap.add_argument('--game', default=os.environ.get('FH2_GAME', xls.EXE),
+                 help='the FH2 game folder (Anthem_1.0.0.64_x64__8wekyb3d8bbwe) or its exe; the message schemas are read from it')
+@@ -376,6 +377,17 @@ def relay_names(relay_addr):
          print(f'names from the relay {relay_addr}: {e}', flush=True)
  
  
@@ -615,7 +696,7 @@ index 2f636b0..59bd01f 100644
  def mpsd_sessions(method, path, body, xuid=DEFAULT_XUID, gamertag='Player 1'):
      p = path.split('?')[0]
      if method == 'GET' and p.endswith('/sessions'):
-@@ -497,6 +508,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
+@@ -497,6 +509,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
              except UnicodeDecodeError: rec['body_hex'] = body[:256].hex()
  
          status, reply, ctype = 503, b'', None
@@ -623,7 +704,7 @@ index 2f636b0..59bd01f 100644
          call = (self.headers.get('X-ClassName'), self.headers.get('X-Method'))
          if call in LSP:
              ptype, fn = LSP[call]
-@@ -526,6 +538,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
+@@ -526,6 +539,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                              st, obj = fn(self.command, self.path, body, xuid, gamertag, self.headers.get('X-Horizon-Relay'))
                          else:
                              st, obj = fn(self.command, self.path, body, xuid, gamertag)
@@ -631,7 +712,7 @@ index 2f636b0..59bd01f 100644
                      else:
                          st, obj = fn(self.command, self.path, body)
                      if obj is not None:
-@@ -538,6 +551,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
+@@ -538,6 +552,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
          what = f' [{call[1]} -> {status}, {len(reply)} bytes]' if call[1] else ''
          print(f'{stamp} #{i} {self.command} {host}{self.path} ({len(body)} bytes){what}', flush=True)
          self.send_response(status)
@@ -640,32 +721,102 @@ index 2f636b0..59bd01f 100644
          if ctype: self.send_header('Content-Type', ctype)
          if ctype == 'application/json': self.send_header('ETag', '"%d"' % i)
          self.send_header('Content-Length', str(len(reply)))
+@@ -551,6 +567,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
+ 
+ relay.start(args.out if args.captures else None, lock, args.game_port, host=args.game_host, mirror=args.mirror, leader_xuid=args.leader_xuid, start_hour=args.start_hour,
+             traffic_models=[] if args.no_traffic else traffic.load_models(exe),
++            **({'road_traffic': True} if args.road_traffic else {}),  # guests keep the upstream relay
+             drivatar_names=[d['GamerTag'] for d in DRIVATARS if d.get('GamerTag')],
+             drivatar_cars=drivatars.load_cars(exe), gamedb=roadtrip.find_gamedb(exe))
+ print(f'fh2srv listening on {args.host}:{args.port}, ' + (f'captures in {args.out}' if args.captures else 'no captures'), flush=True)
 diff --git a/server/relay.py b/server/relay.py
-index 058338f..9f71f1f 100644
+index 058338f..2e95774 100644
 --- a/server/relay.py
 +++ b/server/relay.py
-@@ -1632,6 +1632,21 @@ class Hub:
+@@ -1524,6 +1524,11 @@ class TrafficHost:
+         """Event participants have their own traffic (1), apart from free roam's (0)."""
+         return 1 if self.r.event_state and p in self.r.participants else 0
+ 
++    def in_event(self, p):
++        if self.r.rt and (self.r.rt.state != roadtrip.DRIVE or p.rt_pstate != roadtrip.DRIVE):
++            return True
++        return bool(self.universe(p) or (self.r.event_state == 'countdown' and p.ready))
++
+     def car_pos(self, p):
+         return p.pos
+ 
+@@ -1616,6 +1621,20 @@ class Hub:
+                 self.garages[xuid] = counts
+                 trip.log(f'garage of player {xuid}: cars per class D..X {counts}')
+ 
++    def driving(self, addr, active):
++        # A separate UDP socket per seat, in the same private namespace as
++        # its game. A status packet never creates a peer or changes a lobby.
++        ip = addr[0].removeprefix('::ffff:')
++        if ip not in {f'192.168.247.{i}' for i in range(11, 19)}:
++            return
++        for w in self.worlds.values():
++            with w.mu:
++                if not getattr(w.traffic, 'road_only', False):
++                    continue
++                for p in w.peers.values():
++                    if p.synced and not p.is_bot and p.addr[0] == addr[0]:
++                        w.traffic.driving(p, active)
++
+     def run(self):
+         while True:
+             try:
+@@ -1632,6 +1651,31 @@ class Hub:
                  except OSError:
                      pass
                  continue
 +            # PartyDeck private sessions. Report the actual host, never infer
 +            # their activity from other drivers or the most populated lobby.
-+            if data == b'PDH2?':
++            if data in (b'PDT2\x00', b'PDT2\x01'):
++                self.driving(addr, data[4])
++                continue
++            if data in (b'PDH2?', b'PDS2?'):
 +                host = self.worlds['freeroam'].leader_xuid
-+                mode = 0
++                mode = session = 0
 +                if host:
 +                    for kind, w in self.worlds.items():
 +                        with w.mu:
-+                            if any(p.synced and not p.is_bot and p.user == host for p in w.peers.values()):
++                            peer = next((p for p in w.peers.values() if p.synced and not p.is_bot and p.user == host), None)
++                            if peer is not None:
 +                                mode |= 1 if kind == 'freeroam' else 2
++                                if data == b'PDS2?':
++                                    session = peer.joined + 1
++                if mode not in (1, 2):
++                    mode = session = 0
 +                try:
-+                    self.sock.sendto(b'PDH2!' + bytes([mode if mode in (1, 2) else 0]), addr)
++                    reply = b'PDH2!' + bytes([mode]) if data == b'PDH2?' else (
++                        b'PDS2!' + bytes([mode]) + session.to_bytes(4, 'little'))
++                    self.sock.sendto(reply, addr)
 +                except OSError:
 +                    pass
 +                continue
              if data.startswith(b'FH2O?'):    # Horizon Connect's server list asks whether this server is up
                  info = {}
                  for kind, w in self.worlds.items():
+@@ -1660,7 +1704,7 @@ class Hub:
+ 
+ 
+ def start(out_dir, lock, port=5101, host='127.0.0.1', mirror=None, leader_xuid=None, start_hour=10.0, traffic_models=(),
+-          drivatar_names=(), drivatar_cars=None, gamedb=None):
++          drivatar_names=(), drivatar_cars=None, gamedb=None, road_traffic=False):
+     sock = open_socket(host, port)
+     free = Relay(out_dir, lock, sock, 'freeroam', mirror, leader_xuid, start_hour, traffic_models, drivatar_names,
+                  drivatar_cars)
+@@ -1670,6 +1714,9 @@ def start(out_dir, lock, port=5101, host='127.0.0.1', mirror=None, leader_xuid=N
+           + (f', leader: player {leader_xuid} when present' if leader_xuid else '')
+           + ('' if gamedb else '; no game database, so Road Trips have no events'), flush=True)
+     for relay in (free, trip):
++        if road_traffic and relay.traffic.enabled:
++            relay.traffic.road_only = True
++            relay.log('PartyDeck: road traffic waits for local driving controls')
+         threading.Thread(target=relay.traffic_loop, daemon=True).start()
+         threading.Thread(target=relay.keepalive, daemon=True).start()
+     if mirror is not None:
 diff --git a/server/roadtrip.py b/server/roadtrip.py
 index de9a06a..68cec15 100644
 --- a/server/roadtrip.py
@@ -771,18 +922,19 @@ index de9a06a..68cec15 100644
          self.end_ms = 0
          self.log(f'{len(ready)}/{len(ps)} ready: the event starts')
 diff --git a/server/traffic.py b/server/traffic.py
-index 0200676..e962e9a 100644
+index 0200676..f431804 100644
 --- a/server/traffic.py
 +++ b/server/traffic.py
-@@ -55,6 +55,7 @@ OWNER_BONUS, CHANGE_GAP_MS = 20, 2000.0
+@@ -55,6 +55,8 @@ OWNER_BONUS, CHANGE_GAP_MS = 20, 2000.0
  TRAFFIC_LIMIT = HARD_CAP
  # the world's timers
  GRANT_TIMEOUT_S, REPORT_SETTLE_S, NO_REPORT_S, JOIN_WAIT_S = 15.0, 0.5, 2.0, 15.0
 +ORPHAN_GRACE_MS = 5000.0
++DRIVE_TIMEOUT_S, DRIVE_RESUME_S = 1.0, 2.0
  SUMMARY_S, TICK_S, MAX_MESSAGES_PER_S = 30.0, 0.2, 400
  RADIUS_KINDS = {0, 1, 2, 4, 5, 6}
  
-@@ -121,6 +122,7 @@ class Car:
+@@ -121,6 +123,7 @@ class Car:
      def __init__(self, vid, model, universe, info, owner, changed):
          self.vid, self.model, self.universe, self.info, self.owner = vid, model, universe, info, owner
          self.pos, self.holders, self.changed = None, [], changed
@@ -790,7 +942,7 @@ index 0200676..e962e9a 100644
  
  
  class CarData:
-@@ -142,6 +144,7 @@ class Manager:
+@@ -142,6 +145,7 @@ class Manager:
          self.players, self.cars, self.reserved, self.requests = {}, {}, {}, {}
          self.placing = {}
          self.refusal, self.resent = '', False
@@ -798,7 +950,7 @@ index 0200676..e962e9a 100644
  
      def join(self, k):
          return self.players.setdefault(k, Player(k))
-@@ -270,7 +273,30 @@ class Manager:
+@@ -270,7 +274,30 @@ class Manager:
          if car and car.owner == k and pos != (0.0, 0.0, 0.0) and all(math.isfinite(x) for x in pos):
              car.pos = pos
  
@@ -829,7 +981,7 @@ index 0200676..e962e9a 100644
          for u in sorted({p.universe for p in self.players.values() if p.universe != -1}):
              players = [p for p in self.players.values() if p.universe == u]
              cars = [c for c in self.cars.values() if c.universe == u]
-@@ -285,7 +311,7 @@ class Manager:
+@@ -285,7 +312,7 @@ class Manager:
              reach = float(p.radius) ** 2
              for car in cars:
                  vid = car.vid
@@ -838,7 +990,7 @@ index 0200676..e962e9a 100644
                      continue
                  if car.model not in p.models:
                      continue
-@@ -304,7 +330,7 @@ class Manager:
+@@ -304,7 +331,7 @@ class Manager:
          by_key = {p.key: p for p in players}
          scores, owner_score = [], {}
          for car in cars:
@@ -847,7 +999,7 @@ index 0200676..e962e9a 100644
                  continue
              for key in car.holders:
                  p = by_key.get(key)
-@@ -351,7 +377,8 @@ class Manager:
+@@ -351,7 +378,8 @@ class Manager:
              if p is None or not self.may_spawn(p):
                  i += 1
                  continue
@@ -857,7 +1009,7 @@ index 0200676..e962e9a 100644
              if vid is None:
                  return
              entry[1] -= 1
-@@ -403,6 +430,7 @@ class Manager:
+@@ -403,6 +431,7 @@ class Manager:
              self.out.remove(p.key, car.vid)
          if car.owner == p.key:
              car.owner = self.next_owner(car)
@@ -865,7 +1017,7 @@ index 0200676..e962e9a 100644
              if car.owner is not None:
                  car.changed = now
                  self.out.take(car.owner, car.vid)
-@@ -418,7 +446,7 @@ class Manager:
+@@ -418,7 +447,7 @@ class Manager:
      def hand_over(self, car, k, now):
          if car.owner is not None:
              self.out.drop(car.owner, car.vid)
@@ -874,7 +1026,126 @@ index 0200676..e962e9a 100644
          self.out.take(k, car.vid)
  
      def release(self, p, silent):
-@@ -742,4 +770,6 @@ class World:
+@@ -444,6 +473,7 @@ class Manager:
+ 
+ class PeerState:
+     def __init__(self):
++        self.driving_since, self.drive_at = None, None
+         self.seq, self.joined, self.joined_at = 0, False, 0.0
+         self.burst_n, self.burst_at = 0, None
+         self.granted_at = {}
+@@ -459,6 +489,7 @@ class World:
+ 
+     def __init__(self, host, models):
+         self.host, self.models = host, list(models)
++        self.road_only = False
+         self.state = {}                      # peer -> PeerState
+         self.enabled = bool(self.models)
+         self.counters = {}
+@@ -469,6 +500,39 @@ class World:
+         self.batch = None
+         host.log(f'traffic: {len(self.models)} car models' if self.enabled else 'traffic: off (no car models)')
+ 
++    def driving(self, p, active):
++        """Only the Split relay forwards this seat's Extra Options control state."""
++        s = self.state.get(p)
++        if not self.road_only or not s or not s.joined:
++            return
++        now = time.monotonic()
++        if not active or self.host.in_event(p):
++            s.driving_since = s.drive_at = None
++        else:
++            if s.drive_at is None or now - s.drive_at > DRIVE_TIMEOUT_S:
++                s.driving_since = now
++            s.drive_at = now
++        self.update_road(p, s, now)
++
++    def update_road(self, p, s, now):
++        """Keep the normal traffic protocol alive even when this player has no cars."""
++        pl = self.manager.players[p]
++        if self.host.in_event(p) or s.drive_at is None or now - s.drive_at > DRIVE_TIMEOUT_S:
++            s.driving_since = s.drive_at = None
++        live = (s.driving_since is not None and now - s.driving_since >= DRIVE_RESUME_S
++                and s.join_until is None and pl.pos is not None)
++        if live != (pl.universe != -1):
++            if live:
++                self.manager.set_universe(p, 0)
++                self.push(p, C_TRAFFIC_LIMIT, a=TRAFFIC_LIMIT)
++            else:
++                # First stop grants, then retire only this seat's copies with
++                # RemoveTraffic. Keep normal ownership handovers and ACKs.
++                self.push(p, C_TRAFFIC_LIMIT, a=0)
++                self.manager.set_universe(p, -1)
++            self.host.log(f'PartyDeck: road traffic {self.host.name(p)} {"resumed" if live else "suspended"}')
++        return live
++
+     def count(self, name):
+         self.counters[name] = self.counters.get(name, 0) + 1
+ 
+@@ -560,6 +624,10 @@ class World:
+             self.manager.reset(p)
+         s.joined, s.joined_at = True, time.monotonic()
+         pl = self.manager.join(p)
++        if self.road_only:
++            pl.universe = -1
++            s.driving_since = s.drive_at = None
++            s.granted_at.clear()
+         for model, loaded in s.early.items():
+             (self.manager.model_loaded if loaded else self.manager.model_unloaded)(p, model)
+         s.early = {}
+@@ -568,11 +636,12 @@ class World:
+         for model in self.models:
+             self.push(p, C_LOAD_CAR_MODEL, s14=model)
+         self.push(p, C_ALL_MODELS_SENT)
+-        self.push(p, C_TRAFFIC_LIMIT, a=TRAFFIC_LIMIT)
++        limit = 0 if self.road_only else TRAFFIC_LIMIT
++        self.push(p, C_TRAFFIC_LIMIT, a=limit)
+         batch, self.batch = self.batch, None
+         self.host.send(p, batch, True)
+         s.join_until = time.monotonic() + JOIN_WAIT_S
+-        self.host.log(f'traffic: join {self.host.name(p)}: {len(self.models)} models, limit {TRAFFIC_LIMIT}')
++        self.host.log(f'traffic: join {self.host.name(p)}: {len(self.models)} models, limit {limit}')
+ 
+     def leave(self, p):
+         if self.state.pop(p, None) is not None:
+@@ -618,10 +687,17 @@ class World:
+         if kind in RADIUS_KINDS:
+             m.set_radius(p, signed14(s14))
+         if kind == S_REQUEST_TRAFFIC:
+-            m.set_universe(p, self.host.universe(p))
++            if self.road_only:
++                if not self.update_road(p, s, now / 1000.0):
++                    m.withdraw(p)
++                    return
++            else:
++                m.set_universe(p, self.host.universe(p))
+             m.request(p, max(1, 1 if a == 0xFF else a))
+         elif kind == S_WITHDRAW_REQUEST:
+             m.withdraw(p)
++            if self.road_only:
++                s.granted_at.clear()
+         elif kind == S_TRAFFIC_SPAWNED:
+             s.granted_at.pop(a, None)
+             if m.spawned(p, a, signed14(s14), CarData([a, s14, u5, b, flag]), now):
+@@ -693,8 +769,16 @@ class World:
+             if p in m.players:
+                 pos = self.host.car_pos(p)
+                 if pos is not None:
++                    old = m.players[p].pos
++                    # A map jump may complete between two control samples.
++                    # Never carry old-area replicas across such a jump.
++                    if self.road_only and old is not None and dist2(old, pos) > 250.0 ** 2:
++                        s.driving_since = s.drive_at = None
+                     m.set_position(p, pos)
+-                m.set_universe(p, self.host.universe(p))
++                if self.road_only:
++                    self.update_road(p, s, now)
++                else:
++                    m.set_universe(p, self.host.universe(p))
+             for vid, t in list(s.granted_at.items()):
+                 if now - t > GRANT_TIMEOUT_S:
+                     del s.granted_at[vid]
+@@ -742,4 +826,6 @@ class World:
                   'TakeOwnership', 'DropOwnership', 'OwnershipDenied', 'LoadCarModel', 'RemoveCarModel', 'UnloadCarModel',
                   'AllModelsSent', 'InitialJoinComplete']
          tail = ', '.join(f'{names[k] if isinstance(k, int) and k < len(names) else k} {v}' for k, v in sorted(delta.items(), key=str)) or 'nothing'

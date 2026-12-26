@@ -76,6 +76,25 @@ static void check_press(WORD xb, DWORD sony) {
 }
 int main(void){
    o_XInputGetState=real_pad; pd_read_pad=real_read;
+   // The road heartbeat works with a manual host too. No car callbacks,
+   // loss of driving input or a missing car must all stop the heartbeat.
+   pd_split=1; pd_road_traffic=pd_split; now=100;
+   assert(!pd_is_driving(now));
+   drive(1); assert(pd_is_driving(now) && !pd_is_driving(now+400));
+   frame.input_enabled=0; drive(1); assert(!pd_is_driving(now));
+   frame.input_enabled=1; frame.car=NULL; drive(1); assert(!pd_is_driving(now));
+   frame.car=&pad; now=0xfffffff0; drive(1);
+   assert(pd_is_driving(now) && !pd_is_driving(now+400));
+   pd_road_traffic=0; pd_split=0;
+   // Same activity after both peers left. Neither missing packets nor an
+   // isolated new reply nor a guest leaving alone should cause a rejoin.
+   pd_role=-1; pd_consumed=1;
+   assert(!pd_host_reply(1,1) && pd_host_reply(1,1)==1);
+   assert(!pd_host_reply(0,0) && !pd_host_reply(1,1) && pd_host_reply(1,1)==1);
+   assert(!pd_host_reply(1,2) && !pd_host_reply(0,0) && pd_consumed==1);
+   assert(!pd_host_reply(1,2) && pd_host_reply(1,2)==1 && !pd_consumed);
+   pd_consumed=1; assert(pd_host_reply(1,2)==1 && pd_consumed==1);
+   pd_role=0; pd_consumed=0;
    now=1000;
    pd_mode=1;
    pd_follow(&pad);
@@ -296,3 +315,111 @@ m.leave('J2')
 m.leave('J1')
 assert not m.cars and not m.players and not m.reserved
 print('Traffic: late handover, 12 stalled cars, active owners and removal acknowledgements passed.')
+
+# Simulate the private UDP hub and the two real traffic worlds. The signal
+# port is separate from the game's port, but its source IP is the same.
+from unittest.mock import patch
+import threading
+import relay
+
+def road_test():
+    sock = Mock()
+    free = relay.Relay(None, threading.Lock(), sock, leader_xuid=11, traffic_models=[42])
+    trip = relay.Relay(None, threading.Lock(), sock, 'roadtrip', traffic_models=[42])
+    hub = relay.Hub(sock, {'freeroam':free, 'roadtrip':trip})
+    free.send_all = Mock()
+    free.log = Mock()
+    w = free.traffic
+    m = w.manager
+    w.road_only = True
+    def add(i):
+        p = relay.Peer(('::ffff:192.168.247.'+str(i),5100,0,0), i-10, next(free.joins))
+        p.user, p.synced, p.pos = i, True, (5.,0.,5.)
+        free.peers[p.addr] = p
+        w.join(p)
+        w.on_message(p, traffic.S_CAR_MODEL_LOADED, 0, 42, 0, 0, 0, 1)
+        return p
+    a,b = add(11),add(12)
+    def beat(p,active=True):
+        addr = (p.addr[0],49522,0,0)
+        sock.recvfrom.side_effect = [(b'PDT2'+bytes([active]),addr), StopIteration]
+        try: hub.run()
+        except StopIteration: pass
+    with patch.object(traffic.time,'monotonic') as clock:
+        def drive(start, n, players=(a,b)):
+            for k in range(n):
+                clock.return_value = start + k*.25
+                for peer in players: beat(peer)
+                w.tick()
+        drive(100, 8)
+        assert all(pl.universe == -1 for pl in m.players.values())
+        drive(102, 1)
+        assert all(pl.universe == 0 for pl in m.players.values())
+        assert w.counters[traffic.C_TRAFFIC_LIMIT] == 4 and w.counters[traffic.C_INITIAL_JOIN_COMPLETE] == 2
+        w.on_message(a,traffic.S_REQUEST_TRAFFIC,1,250,0,0,0,2)
+        drive(102.25, 1)
+        assert m.players[a].granted == {0}
+        w.on_message(a,traffic.S_TRAFFIC_SPAWNED,0,42,0,0,0,3)
+        m.car_position(a,0,(5.,0.,5.))
+        drive(102.50, 1)
+        assert m.players[b].held == {0}
+        m.can_take(b,0)
+        # Loading one player removes that copy, not the other driver's car.
+        beat(a,False)
+        assert m.players[a].removing == {0} and not m.players[a].held
+        assert m.cars[0].owner == b and m.players[b].universe == 0
+        assert w.counters[traffic.C_REMOVE_TRAFFIC] == 1
+        w.on_message(a,traffic.S_REQUEST_TRAFFIC,2,250,0,0,0,4)
+        assert not m.players[a].granted and not any(m.requests.values())
+        drive(102.75,10)
+        assert m.players[a].universe == 0 and not m.players[a].held
+        w.on_message(a,traffic.S_TRAFFIC_REMOVED,0,250,0,0,0,5)
+        drive(105.25,1)
+        assert m.players[a].held == {0}
+        # No more callbacks during a stopped simulation. Short losses are ignored.
+        drive(105.50,3,(b,))
+        assert m.players[a].universe == 0
+        drive(106.25,2,(b,))
+        assert m.players[a].universe == -1 and m.players[b].universe == 0
+        # Race start with a pending grant, then the starting grid and the race.
+        w.on_message(b,traffic.S_REQUEST_TRAFFIC,1,250,0,0,0,2)
+        drive(106.75,1,(b,))
+        assert m.players[b].granted
+        b.ready,free.event_state = True,'countdown'
+        drive(107,1)
+        assert not m.players[b].granted and not m.cars and not m.reserved
+        assert w.counters[traffic.C_SPAWN_CANCELED] == 1
+        free.participants = [a,b]
+        for i,state in enumerate(('loading','grid','starting','racing')):
+            free.event_state = state
+            drive(107.25+i*3,12)
+            assert all(pl.universe == -1 for pl in m.players.values())
+        free.event_state,free.participants = None,[]
+        drive(119.25,9)
+        assert all(pl.universe == 0 for pl in m.players.values())
+        b.pos = (505., 0., 5.)
+        drive(121.50, 1)
+        assert m.players[b].universe == -1 and m.players[a].universe == 0
+        drive(121.75,9)
+        assert m.players[b].universe == 0
+        # New area, disconnect, late status messages, and a new connection.
+        w.join(a,True)
+        assert m.players[a].universe == -1
+        w.leave(a)
+        beat(a)
+        assert a not in w.state
+        del free.peers[a.addr]
+        new = add(11)
+        assert new.joined != a.joined and m.players[new].universe == -1
+        trip.rt.state = relay.roadtrip.DRIVE
+        new.rt_pstate = relay.roadtrip.DRIVE
+        assert not trip.traffic.host.in_event(new)
+        new.rt_pstate = relay.roadtrip.ARRIVED
+        assert trip.traffic.host.in_event(new)
+        # Ordinary mode ignores the extra signals.
+        w.road_only = False
+        beat(b,False)
+        assert m.players[b].universe == 0
+
+road_test()
+print('Road-only traffic: load, driving, handover, race, resume and reconnect passed.')

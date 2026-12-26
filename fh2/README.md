@@ -63,8 +63,24 @@ After five seconds with no eligible holder it sends RemoveTraffic for
 those copies. The traffic summary counts unowned, reassigned and retired
 cars. This does not change player or race vehicles. PartyDeck installs this
 file only on the split-screen host. NoTraffic=1 in [PartyDeck] on that host
-selects Horizon Connect's --no-traffic option for comparison. It is off by
-default. These tests cover the server behavior, not in-game loading times.
+selects Horizon Connect's --no-traffic option for the entire session.
+
+The pd7 profile defaults to no traffic on new Split setups. RoadTraffic=1
+is a separate experiment for the private Split relay. Extra Options reports
+whether the driver has control. A worker sends one driving bit five times
+per second to 192.168.247.11:5101. The host matches each private source IP
+to its connected player. Missing callbacks, loading, menus, loss of focus
+or an event suspend that driver's civilian traffic. The normal removal
+and ownership messages still run. Traffic resumes after two seconds of
+driving controls outside an event. No button or car data is in the signal.
+This tests control availability rather than identifying a particular menu.
+The tests simulate the relay and callbacks, not in-game loading times.
+
+Split guests with AutoJoin enabled also track the host's connection number.
+Two matching replies about a new P1 connection allow following the same
+activity again. A timeout or a guest leaving alone does not reset AutoJoin.
+P1 can reopen Free Roam through Social after an inactivity disconnect.
+LAN continues to use the original activity query.
 
 The source archive already includes the changes. Build it on Linux with
 Zig 0.14.1 using `sh tools/build.sh`, or apply horizon-connect-proton.patch
