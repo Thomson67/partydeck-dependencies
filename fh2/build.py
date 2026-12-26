@@ -45,6 +45,7 @@ def build_proton(source, out):
                 or b'PartyDeck: Social' not in data or b'FH2PluginVehicleUpdate\0' not in data
                 or b'PartyDeck: autojoin' not in data or b'PartyDeck: auto host' not in data
                 or b'PartyDeck: host choice' not in data or b'PartyDeck: confirm private session' not in data
+                or b'PartyDeck: host race exit' not in data or b'PartyDeck: Wine Gamepad fallback' not in data
                 or b'PartyDeck: DualSense input' not in data):
             raise ValueError('Invalid Horizon Connect plugin')
     package_plugin(source, out)

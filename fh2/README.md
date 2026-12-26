@@ -1,4 +1,4 @@
-# FH2 on PartyDeck · 2026-12-26
+# FH2 on PartyDeck · 2026-12-27
 
 Horizon Connect 1.4.2 by Xyjio and contributors (GPL-3.0). See NOTICE.md, LICENSE
 and docs/ in the source archive for the full credits and third-party notices.
@@ -81,6 +81,22 @@ Two matching replies about a new P1 connection allow following the same
 activity again. A timeout or a guest leaving alone does not reset AutoJoin.
 P1 can reopen Free Roam through Social after an inactivity disconnect.
 LAN continues to use the original activity query.
+
+In pd8 the Split host waits for driving controls in offline Free Roam.
+If neither XInput nor the Sony provider read the Start press, the worker
+looks for a single Wine Windows.Gaming.Input gamepad in that instance.
+It forwards that pad's readings, adding the short button press only when
+no other buttons are held. A maximum of five attempts leaves enough time
+for Pause to become available. LAN and guest timing are unchanged.
+
+With Split and HostMode=3 the relay assigns a number to each explicit
+CloseConnection from an unfinished P1 during a race. PDR2? reports it
+only to the private P1 address while P1 is absent from both lobbies.
+Two matching replies allow the activity prompt once back on the road.
+Back consumes this offer. The relay cannot distinguish an inactivity
+disconnect from a voluntary exit during a race. Rejoining clears the
+offer and the normal guest auto-join mechanism follows the new session.
+The game's timer, normal race completion and manual hosting are unchanged.
 
 The source archive already includes the changes. Build it on Linux with
 Zig 0.14.1 using `sh tools/build.sh`, or apply horizon-connect-proton.patch

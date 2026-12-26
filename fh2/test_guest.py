@@ -74,6 +74,13 @@ static void check_press(WORD xb, DWORD sony) {
    assert(!pd_reading(&pad,&reading) && reading.buttons==sony &&
           reading.timestamp==789 && reading.axes[1]==0.75);
 }
+static void exit_reply(int busy, DWORD ticket) {
+    char msg[10] = "PDR2!";
+    msg[5] = busy; memcpy(msg+6,&ticket,4);
+    DWORD session=0;
+    int mode=pd_exit_reply(msg,10,&session);
+    pd_mode=pd_host_reply(mode,session);
+}
 int main(void){
    o_XInputGetState=real_pad; pd_read_pad=real_read;
    // The road heartbeat works with a manual host too. No car callbacks,
@@ -195,7 +202,51 @@ int main(void){
        pd_host_choice(pick); pd_host_choice(pick);
        assert(joins==before+1 && g_joinRequested && g_next==PAGE_JOIN && g_joinRoadTrip==(pick==2));
    }
-   puts("Host choice, guest switches, held buttons, Start retry, XInput and DualSense, gated X and cancellation passed.");
+   // Split host. No XInput or Sony callback after the first press.
+   pd_split=1; pd_consumed=0; pd_mode=0; g_next=PAGE_NONE;
+   g_pageKind=PAGE_NONE; g_closeRequested=0; g_lastMode=1; drive(1);
+   pd_mode=3; drive(62); assert(!pd_press());
+   g_lastMode=2; drive(31); assert(pd_press()==0x10);
+   drive(8); assert(!pd_press() && InterlockedExchange(&pd_try_wgi,0));
+   pd_wine_pad=real_read;
+   PdReading reading = {0};
+   drive(82); assert(pd_press()==0x10);
+   buttons=4;
+   assert(pd_wgi_reading(&pad,&reading)==S_OK && reading.buttons==4 && !pd_start_seen);
+   buttons=0;
+   assert(pd_wgi_reading(&pad,&reading)==S_OK && reading.buttons==1 && pd_start_seen);
+   assert(reading.timestamp==789 && reading.axes[1]==0.75);
+   drive(8); assert(!pd_try_wgi);
+   assert(pd_wgi_reading(&pad,&reading)==S_OK && !reading.buttons);
+   drive(122); assert(pd_press()==0x10);
+   drive(170); assert(pd_press()==0x10);
+   drive(170); assert(pd_press()==0x10);
+   drive(170); assert(!pd_press());
+   pd_follow(&pad); assert(pd_consumed==3 && g_next==PAGE_PD_KIND);
+   g_next=PAGE_NONE; drive(1);
+   // A busy host, no race, a lost reply and a single observation must
+   // never reopen the prompt. After two replies wait for offline controls.
+   DWORD empty=0;
+   assert(!pd_exit_reply("PDS2!\0\1\0\0\0",10,&empty));
+   assert(!pd_exit_reply("PDR2!",5,&empty) && !pd_exit_reply(NULL,-1,&empty));
+   exit_reply(1,1); exit_reply(1,1); exit_reply(0,0); exit_reply(0,0);
+   exit_reply(0,1); exit_reply(0,0); exit_reply(0,1);
+   assert(pd_consumed==3 && !pd_pending());
+   exit_reply(0,1); assert(!pd_consumed && pd_pending()==3);
+   g_lastMode=3; drive(80); pd_follow(&pad);
+   assert(!pd_press() && !pd_consumed && g_next==PAGE_NONE);
+   g_lastMode=2; frame.input_enabled=0; drive(40); assert(!pd_press());
+   frame.input_enabled=1; drive(31); assert(pd_press()==0x10);
+   pd_follow(&pad); assert(g_next==PAGE_PD_KIND && !pd_press());
+   // Back cancels the offer. A second race can offer another one, even
+   // for the same activity, including if the user already opened Pause.
+   g_next=PAGE_NONE; exit_reply(0,1); exit_reply(0,1); drive(80); pd_follow(&pad);
+   assert(!pd_press() && g_next==PAGE_NONE && pd_consumed==3);
+   exit_reply(0,2); exit_reply(0,2); pd_follow(&pad);
+   assert(g_next==PAGE_PD_KIND && pd_consumed==3);
+   exit_reply(0,1); exit_reply(0,1); assert(pd_consumed==3 && pd_race_exit==2);
+   pd_split=0; pd_host_reply(3,3); pd_host_reply(3,3); assert(pd_consumed==3);
+   puts("Host choice, guest switches, Start retry, XInput, DualSense, WGI, gated X and race exit passed.");
 }
 """
 with tempfile.TemporaryDirectory() as d:
@@ -423,3 +474,79 @@ def road_test():
 
 road_test()
 print('Road-only traffic: load, driving, handover, race, resume and reconnect passed.')
+
+
+def race_recovery():
+    """Both players idled out 50 seconds into a race, P2 first."""
+    import nerd
+    sock = Mock()
+    free = relay.Relay(None, threading.Lock(), sock, leader_xuid=11)
+    trip = relay.Relay(None, threading.Lock(), sock, 'roadtrip')
+    hub = relay.Hub(sock, {'freeroam': free, 'roadtrip': trip})
+    free.log = trip.log = Mock()
+    def seat(i):
+        return (f'::ffff:192.168.247.{i}',5100,0,0)
+    def poll(request=b'PDR2?', seat_no=11):
+        addr = (seat(seat_no)[0],42317,0,0)
+        sock.sendto.reset_mock()
+        sock.recvfrom.side_effect = [(request,addr), StopIteration]
+        try: hub.run()
+        except StopIteration: pass
+        if not sock.sendto.called:
+            return None
+        assert sock.sendto.call_count == 1
+        data, target = sock.sendto.call_args.args
+        assert target == addr
+        return data
+    def connect(i, lobby=2):
+        oc = nerd.BitWriter().bits(0,7).string('6CC152FD').string('Flagship').bits(0,2).bits(i,64)
+        packet = nerd.packet(oc.bits(lobby,32).bits(0,32).bits(7,32),pid=0)
+        world = hub.route(packet, seat(i))
+        world.handle(packet,seat(i))
+        world.handle(nerd.packet(nerd.open_response(0,6,1,7),pid=1),seat(i))
+        p = world.peers[seat(i)]
+        assert p.synced and p.user == i and not p.bad
+        return p
+    def close(world, p):
+        packet = nerd.packet(nerd.BitWriter().bits(2,7).bits(5,3).bits(0,32).bits(1,32))
+        world.handle(packet,p.addr)
+        assert p.addr not in world.peers
+    def status(busy=0,n=0):
+        return b'PDR2!' + bytes([busy]) + n.to_bytes(4,'little')
+    assert poll()==status() and poll(seat_no=12) is None
+    p1,p2 = connect(11),connect(12)
+    first = poll(b'PDS2?',12)
+    assert first==b'PDS2!\x01\x01\0\0\0'
+    free.participants, free.event_state = [p1,p2],'racing'
+    close(free,p2)
+    assert poll()==status(1) and not hub.race_exit
+    close(free,p1)
+    free.event_tick()
+    assert free.event_state is None and poll()==poll()==status(0,1)
+    assert poll(b'PDS2?',12)==b'PDS2!'+bytes(5)
+    p1 = connect(11)
+    assert poll()==status(1) and not hub.race_exit
+    assert poll(b'PDS2?',12) != first
+    close(free,p1)
+    assert poll()==status()
+    # Leaving a completed event, losing packets, or moving to a Road Trip
+    # are not reasons to ask P1 to host again.
+    p1=connect(11)
+    free.participants,free.event_state=[p1],'racing'
+    p1.finished=True
+    close(free,p1)
+    assert poll()==status()
+    p1=connect(11)
+    free.participants=[p1]
+    free.drop(p1,'quiet for 15 s')
+    assert poll()==status()
+    free.participants=[connect(11)]
+    p1=connect(11,1)
+    assert not hub.race_exit and poll()==status(1)
+    trip.participants,trip.event_state=[p1],'racing'
+    close(trip,p1)
+    assert poll()==status(0,2)
+    print('Split host race exit, same-mode reconnect, normal exit, timeout and Road Trip passed.')
+
+
+race_recovery()

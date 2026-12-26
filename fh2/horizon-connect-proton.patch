@@ -113,10 +113,10 @@ index 46ff682..41549b9 100644
    _snwprintf(path, MAX_PATH, L"%ls\\", c->plugins_directory);
    g_pluginMode = 1;
 diff --git a/plugin/input.c b/plugin/input.c
-index 3a7b4ee..35db698 100644
+index 3a7b4ee..054bbcc 100644
 --- a/plugin/input.c
 +++ b/plugin/input.c
-@@ -15,9 +15,103 @@ static volatile LONG g_axis[6];          // held by the script: left trigger, ri
+@@ -15,9 +15,121 @@ static volatile LONG g_axis[6];          // held by the script: left trigger, ri
  static wchar_t g_inputScript[MAX_PATH];
  static int g_hideRealPad;                // [input] HideRealController=1: controller 0 is the script's alone
  
@@ -148,6 +148,8 @@ index 3a7b4ee..35db698 100644
 +// pd_mode is published by the relay worker. Keep the last consumed activity
 +// across packet loss and loading gaps, including the host leaving a lobby.
 +static volatile LONG pd_consumed, pd_mode, pd_start_until, pd_x_until, pd_start_seen;
++static volatile LONG pd_race_exit;
++static volatile LONG pd_try_wgi;
 +static volatile LONG pd_offer, pd_request, pd_armed, pd_since;
 +static int pd_auto_confirm;
 +
@@ -157,6 +159,13 @@ index 3a7b4ee..35db698 100644
 +  static int previous;
 +  static DWORD previous_session, joined[3];
 +  int ready = mode == previous && session == previous_session ? mode : 0;
++  // Only a new, twice-confirmed race exit reopens the Split chooser. Back
++  // consumes that offer even if the relay keeps sending the same number.
++  if (pd_split && pd_role == 3 && ready == 3 && session > (DWORD)pd_race_exit) {
++    InterlockedExchange(&pd_race_exit, (LONG)session);
++    InterlockedExchange(&pd_consumed, 0);
++    logf("PartyDeck: host race exit %lu, waiting for offline free roam", session);
++  }
 +  if (pd_role < 0 && (ready == 1 || ready == 2) && session) {
 +    if (joined[ready] && joined[ready] != session && pd_consumed == ready) {
 +      InterlockedExchange(&pd_consumed, 0);
@@ -167,6 +176,15 @@ index 3a7b4ee..35db698 100644
 +  previous = mode;
 +  previous_session = session;
 +  return ready;
++}
++
++static int pd_exit_reply(const char *reply, int size, DWORD *ticket) {
++  if (size != 10 || memcmp(reply, "PDR2!", 5) || reply[5]) return 0;
++  DWORD value;
++  memcpy(&value, reply + 6, 4);
++  if (!value || value < (DWORD)pd_race_exit) return 0;
++  *ticket = value;
++  return 3;
 +}
 +
 +static int pd_pending(void) {
@@ -221,7 +239,7 @@ index 3a7b4ee..35db698 100644
    if (rc != ERROR_SUCCESS || g_hideRealPad) { memset(s, 0, sizeof *s); rc = ERROR_SUCCESS; }
    WORD b = (WORD)g_injectButtons;
    if (b) s->Gamepad.wButtons |= b;
-@@ -34,6 +128,52 @@ static DWORD WINAPI h_XInputGetState(DWORD user, XState *s) {
+@@ -34,6 +146,102 @@ static DWORD WINAPI h_XInputGetState(DWORD user, XState *s) {
    return rc;
  }
  
@@ -229,19 +247,27 @@ index 3a7b4ee..35db698 100644
 +// It bypasses XInput. Keep the original reading, timestamps and vibration.
 +typedef struct { ULONGLONG timestamp; DWORD buttons; double axes[6]; } PdReading;
 +typedef HRESULT (WINAPI *PdReadPad)(void *, PdReading *);
-+static PdReadPad pd_read_pad;
-+static HRESULT WINAPI pd_reading(void *pad, PdReading *reading) {
-+  HRESULT hr = pd_read_pad(pad, reading);
++static PdReadPad pd_read_pad, pd_wine_pad;
++static HRESULT pd_pad_result(HRESULT hr, PdReading *reading, const char *source) {
++  (void)source;
 +  if (hr == S_OK && reading && !reading->buttons) {
 +    WORD press = pd_press();
 +    if (press == 0x0010) {
 +      reading->buttons = 1;    // GamepadButtons.Menu
 +      if (!InterlockedExchange(&pd_start_seen, 1))
-+        logf("PartyDeck: Start delivered via DualSense");
++        logf("PartyDeck: Start delivered via %s", source);
 +    }
 +    if (press == 0x4000) reading->buttons = 16;   // GamepadButtons.X
 +  }
 +  return hr;
++}
++
++static HRESULT WINAPI pd_reading(void *pad, PdReading *reading) {
++  return pd_pad_result(pd_read_pad(pad, reading), reading, "DualSense");
++}
++
++static HRESULT WINAPI pd_wgi_reading(void *pad, PdReading *reading) {
++  return pd_pad_result(pd_wine_pad(pad, reading), reading, "Wine Gamepad");
 +}
 +
 +static int pd_dualsense(void) {
@@ -271,10 +297,52 @@ index 3a7b4ee..35db698 100644
 +  return InterlockedCompareExchangePointer(object, bridge, methods) == methods;
 +}
 +
++// Azimuth can read Wine's Gamepad directly, bypassing both XInput and
++// the optional Sony provider. Only try this from the private host worker
++// after a missed Start. Never change a shared class table or another seat.
++static int pd_wgi_install(void) {
++  static const GUID statics_id = {0x8bbce529,0xd49c,0x39e9,{0x95,0x60,0xe4,0x7d,0xde,0x96,0xb7,0xc8}};
++  static const wchar_t name[] = L"Windows.Gaming.Input.Gamepad";
++  static void *bridge[9];
++  HMODULE wgi = GetModuleHandleW(L"windows.gaming.input.dll");
++  HMODULE com = GetModuleHandleW(L"combase.dll");
++  if (!wgi || !com || !GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) return 0;
++  HRESULT (WINAPI *init)(int) = (void *)GetProcAddress(com, "RoInitialize");
++  void (WINAPI *finish)(void) = (void *)GetProcAddress(com, "RoUninitialize");
++  HRESULT (WINAPI *make)(LPCWSTR, UINT32, void **) = (void *)GetProcAddress(com, "WindowsCreateString");
++  HRESULT (WINAPI *drop)(void *) = (void *)GetProcAddress(com, "WindowsDeleteString");
++  HRESULT (WINAPI *factory)(void *, REFIID, void **) = (void *)GetProcAddress(com, "RoGetActivationFactory");
++  if (!init || !finish || !make || !drop || !factory || FAILED(init(1))) return 0;
++  void *cls = NULL, *statics = NULL, *view = NULL, *pad = NULL;
++  UINT32 count = 0;
++  int installed = 0;
++  if (SUCCEEDED(make(name, (UINT32)wcslen(name), &cls)) &&
++      SUCCEEDED(factory(cls, &statics_id, &statics)) && statics &&
++      SUCCEEDED(VCALL(statics, 10, HRESULT (WINAPI *)(void *, void **))(statics, &view)) && view &&
++      SUCCEEDED(VCALL(view, 7, HRESULT (WINAPI *)(void *, UINT32 *))(view, &count)) && count == 1 &&
++      SUCCEEDED(VCALL(view, 6, HRESULT (WINAPI *)(void *, UINT32, void **))(view, 0, &pad)) && pad) {
++    void **methods = ((Obj *)pad)->vtbl;
++    MEMORY_BASIC_INFORMATION info;
++    if (VirtualQuery(methods[8], &info, sizeof info) && info.AllocationBase == wgi &&
++        VirtualQuery(pad, &info, sizeof info) && info.Protect == PAGE_READWRITE) {
++      memcpy(bridge, methods, sizeof bridge);
++      pd_wine_pad = (PdReadPad)methods[8];
++      bridge[8] = (void *)pd_wgi_reading;
++      installed = InterlockedCompareExchangePointer((void *volatile *)pad, bridge, methods) == methods;
++    }
++  }
++  if (pad) VCALL(pad, 2, ULONG (WINAPI *)(void *))(pad);
++  if (view) VCALL(view, 2, ULONG (WINAPI *)(void *))(view);
++  if (statics) VCALL(statics, 2, ULONG (WINAPI *)(void *))(statics);
++  if (cls) drop(cls);
++  finish();
++  return installed;
++}
++
  typedef FARPROC (WINAPI *GetProcAddress_t)(HMODULE, LPCSTR);
  static GetProcAddress_t o_GetProcAddress;
  static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
-@@ -106,12 +246,24 @@ static void input_install(const wchar_t *dir) {
+@@ -106,12 +314,24 @@ static void input_install(const wchar_t *dir) {
    wchar_t rel[MAX_PATH] = L"";
    GetPrivateProfileStringW(L"input", L"Script", L"", rel, MAX_PATH, g_ini);
    g_hideRealPad = GetPrivateProfileIntW(L"input", L"HideRealController", 0, g_ini);
@@ -302,7 +370,7 @@ index 3a7b4ee..35db698 100644
      if (_stricmp((const char *)(az + d->Name), "KERNEL32.dll")) continue;
      ULONGLONG *names = (void *)(az + d->OriginalFirstThunk);
      void **iat = (void **)(az + d->FirstThunk);
-@@ -139,5 +291,5 @@ static void input_install(const wchar_t *dir) {
+@@ -139,5 +359,5 @@ static void input_install(const wchar_t *dir) {
      }
      logf("input: replaced %d stored XInputGetState pointer(s) in azimuth.exe", n);
    }
@@ -310,7 +378,7 @@ index 3a7b4ee..35db698 100644
 +  if (rel[0]) CloseHandle(CreateThread(NULL, 0, input_script, NULL, 0, NULL));
  }
 diff --git a/plugin/menu.c b/plugin/menu.c
-index 13320b3..843a44c 100644
+index 13320b3..5e67306 100644
 --- a/plugin/menu.c
 +++ b/plugin/menu.c
 @@ -35,7 +35,8 @@
@@ -411,7 +479,7 @@ index 13320b3..843a44c 100644
    case ROW_SERVERS: close_page(PAGE_SERVERS); break;   // all servers as small tiles
    case ROW_INTRO:   // the guide's next step, or after the last the server list (it is marked as seen)
      if (sv >= 0) { g_introStep = sv + 1; close_page(PAGE_INTRO); } else close_page(PAGE_LIST);
-@@ -1355,19 +1381,173 @@ static void sample_pause_input(void *page, int initial) {
+@@ -1355,19 +1381,196 @@ static void sample_pause_input(void *page, int initial) {
  }
  
  static void hook_pause_init(void *page) {
@@ -450,9 +518,17 @@ index 13320b3..843a44c 100644
 +  WSADATA wd;
 +  if (WSAStartup(MAKEWORD(2, 2), &wd)) return 0;
 +  int split_guest = pd_split && pd_role < 0;
++  int watch_exit = pd_split && pd_role == 3;
++  int wgi_installed = 0;
 +  if (pd_role > 0) logf("PartyDeck: waiting for private relay on %ls", pd_relay);
 +  else logf("PartyDeck: waiting for player 1 on %ls", pd_relay);
-+  while (pd_role < 0 || !pd_consumed) {
++  while (pd_role < 0 || !pd_consumed || watch_exit) {
++    if (InterlockedExchange(&pd_try_wgi, 0) && !wgi_installed && pd_pending()) {
++      wgi_installed = pd_wgi_install();
++      logf("PartyDeck: Wine Gamepad fallback %s", wgi_installed ? "ready" : "unavailable");
++    }
++    int recovery = watch_exit && (pd_consumed || pd_race_exit);
++    const char *query = recovery ? "PDR2?" : split_guest ? "PDS2?" : "PDH2?";
 +    SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 +    int mode = 0;
 +    DWORD session = 0;
@@ -462,10 +538,12 @@ index 13320b3..843a44c 100644
 +      host.sin_addr.s_addr = htonl(0xc0a8f70b);  // 192.168.247.11
 +      DWORD timeout = 650;
 +      if (!setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout) &&
-+          !connect(s, (struct sockaddr *)&host, sizeof host) && send(s, split_guest ? "PDS2?" : "PDH2?", 5, 0) == 5) {
++          !connect(s, (struct sockaddr *)&host, sizeof host) && send(s, query, 5, 0) == 5) {
 +        char reply[16];
 +        int n = recv(s, reply, sizeof reply, 0);
-+        if (split_guest && n == 10 && !memcmp(reply, "PDS2!", 5)) {
++        if (recovery) {
++          mode = pd_exit_reply(reply, n, &session);
++        } else if (split_guest && n == 10 && !memcmp(reply, "PDS2!", 5)) {
 +          memcpy(&session, reply + 6, 4);
 +          if (session) mode = pd_activity((unsigned char)reply[5]);
 +        } else if (!split_guest && n == 6 && !memcmp(reply, "PDH2!", 5))
@@ -494,6 +572,7 @@ index 13320b3..843a44c 100644
 +__declspec(dllexport) void WINAPI FH2PluginVehicleUpdate(const PdVehicle *f) {
 +  static ULONGLONG since, last, retry;
 +  static int pending, attempts, seen;
++  static ULONGLONG check_delivery;
 +  if (!f || f->size < sizeof *f) return;
 +  if (pd_road_traffic)
 +    InterlockedExchange(&pd_drive_tick, f->car && f->input_enabled ? (LONG)(GetTickCount() | 1) : 0);
@@ -505,7 +584,15 @@ index 13320b3..843a44c 100644
 +  ULONGLONG now = GetTickCount64();
 +  int target = pd_pending();
 +  if (pending != target) {
-+    pending = target; attempts = 0; retry = since = 0;
++    pending = target; attempts = 0; retry = since = check_delivery = 0;
++    InterlockedExchange(&pd_start_until, 0);
++  }
++  if (check_delivery && now >= check_delivery) {
++    check_delivery = 0;
++    if (!pd_start_seen && pd_start_until) {
++      logf("PartyDeck: no Start reading, attempt %d", attempts);
++      InterlockedExchange(&pd_try_wgi, 1);
++    }
 +  }
 +  int armed = pd_armed;
 +  if (armed) {
@@ -532,17 +619,20 @@ index 13320b3..843a44c 100644
 +  if (!target || !f->car || !f->input_enabled || f->buttons) { since = 0; return; }
 +  if (!since || now - last > 300) since = now;
 +  last = now;
-+  // The host can report vehicle updates well before the first road HUD
-+  // accepts Menu. One later retry for that initial choice only.
-+  if (now - since < 1500 || now < retry || attempts >= (pd_role > 0 ? 3 : 2)) return;
++  // J1 sometimes gets controls long before the road HUD accepts Pause.
++  int split_host = pd_split && pd_role > 0;
++  if (now - since < 1500 || now < retry || attempts >= (split_host ? 5 : pd_role > 0 ? 3 : 2)) return;
 +  int current = ui_mode();
 +  if (current < 1 || current > 4) { since = 0; return; }
++  if (split_host && current == 1) { since = 0; return; }
 +  if (pd_already_there(target, current)) {
++    if (pd_race_exit) { since = 0; return; }  // the relay can close before the UI goes offline
 +    InterlockedExchange(&pd_consumed, target);
 +    return;
 +  }
 +  if (target != pd_pending()) return;
-+  retry = now + (attempts == 1 && pd_role > 0 ? 6500 : 4500);
++  retry = now + (split_host && attempts >= 2 ? 8500 : attempts == 1 && pd_role > 0 ? 6500 : 4500);
++  if (split_host) check_delivery = now + 350;
 +  InterlockedExchange(&pd_start_seen, 0);
 +  InterlockedExchange(&pd_start_until, (LONG)(now + 180));
 +  ++attempts;
@@ -554,6 +644,7 @@ index 13320b3..843a44c 100644
 +  int mode = pd_pending();
 +  if (!mode || !pause_free(page)) return;
 +  if (!g_canStartOnline || (mode == 2 && !g_canStartRoadTrip)) return;
++  if (pd_race_exit && g_lastMode != 2) return;
 +  InterlockedExchange(&pd_start_until, 0);
 +  InterlockedExchange(&pd_consumed, mode);
 +  if (pd_already_there(mode, g_lastMode)) return;
@@ -585,7 +676,7 @@ index 13320b3..843a44c 100644
        pause_restore();
        if (g_joinRoadTrip && g_canStartRoadTrip) {
          logf("menu: starting a private Road Trip (game traffic to %ls)", g_joinAddress[0] ? g_joinAddress : L"this PC's server");
-@@ -1399,6 +1579,19 @@ static void hook_fire_transition(void *page, void *id) {
+@@ -1399,6 +1602,19 @@ static void hook_fire_transition(void *page, void *id) {
    int kind = id == g_game + PUBLIC_FREEROAM_ID || id == g_game + PRIVATE_FREEROAM_ID ? 1
             : id == g_game + PUBLIC_ROADTRIP_ID || id == g_game + PRIVATE_ROADTRIP_ID ? 2 : 0;
    if (!kind || !g_menuReady || !g_canStartOnline) { fire_transition(page, id); return; }
@@ -605,7 +696,7 @@ index 13320b3..843a44c 100644
    logf("menu: the game's %ls tile: our server list", kind == 2 ? L"Road Trip" : L"free roam");
    g_pickKind = kind; g_fromKind = 0;
    g_next = PAGE_LIST; g_nextAt = GetTickCount64();
-@@ -1472,6 +1665,17 @@ static int menu_install(const wchar_t *plugin_dir) {
+@@ -1472,6 +1688,17 @@ static int menu_install(const wchar_t *plugin_dir) {
    if (g_canStartOnline && hook_tiles()) logf("menu: the game's online tiles open the server list");
    else logf("menu: the game's online tiles stay the game's (unexpected code)");
    logf("menu: ready (%ls / View in the pause menu)", g_menuKey ? g_menuKeyName : L"no key");
@@ -730,10 +821,35 @@ index 2f636b0..1449444 100644
              drivatar_cars=drivatars.load_cars(exe), gamedb=roadtrip.find_gamedb(exe))
  print(f'fh2srv listening on {args.host}:{args.port}, ' + (f'captures in {args.out}' if args.captures else 'no captures'), flush=True)
 diff --git a/server/relay.py b/server/relay.py
-index 058338f..2e95774 100644
+index 058338f..5444788 100644
 --- a/server/relay.py
 +++ b/server/relay.py
-@@ -1524,6 +1524,11 @@ class TrafficHost:
+@@ -305,6 +305,14 @@ class Relay:
+ 
+     def drop(self, peer, why):
+         """Forget a console: its objects go from the history, and the others delete them."""
++        # This relay cannot distinguish an idle kick from leaving mid-race.
++        # Only offer a choice for an unfinished host in a race.
++        hub = getattr(self, 'hub', None)
++        if (why == 'closed' and self.event_state == 'racing' and peer in self.participants
++                and peer.synced and not peer.finished and not peer.is_bot and hub
++                and peer.user and peer.user == hub.worlds['freeroam'].leader_xuid):
++            hub.race_exit = next(hub.race_exits)
++            self.log(f'PartyDeck: host left during race, offer {hub.race_exit}')
+         self.peers.pop(peer.addr, None)
+         self.traffic.leave(peer)
+         if peer.index not in self.free:
+@@ -1255,6 +1263,9 @@ class Relay:
+                 notes.append(f'{name} reason {resp["reason"]}')
+                 if resp['reason'] == 6 and not peer.synced:
+                     peer.synced, peer.synced_at = True, time.monotonic()
++                    if (peer.user and hasattr(self, 'hub')
++                            and peer.user == self.hub.worlds['freeroam'].leader_xuid):
++                        self.hub.race_exit = 0
+                     notes.append(f'synced; sent the world ({self.on_synced(peer)} objects)')
+             elif msg == 2:
+                 notes.append(name)
+@@ -1524,6 +1535,11 @@ class TrafficHost:
          """Event participants have their own traffic (1), apart from free roam's (0)."""
          return 1 if self.r.event_state and p in self.r.participants else 0
  
@@ -745,7 +861,16 @@ index 058338f..2e95774 100644
      def car_pos(self, p):
          return p.pos
  
-@@ -1616,6 +1621,20 @@ class Hub:
+@@ -1562,6 +1578,8 @@ class Hub:
+         self.where = {}                              # address -> kind
+         self.garages = {}                            # player id (text) -> cars per class (FH2C!, for the Road Trip)
+         self.garage_at = {}                          # player id (text) -> when it was sent (monotonic)
++        self.race_exit = 0                           # recovery prompt for the Split host
++        self.race_exits = itertools.count(1)
+         for w in worlds.values():
+             w.garages, w.hub = self.garages, self
+ 
+@@ -1616,6 +1634,20 @@ class Hub:
                  self.garages[xuid] = counts
                  trip.log(f'garage of player {xuid}: cars per class D..X {counts}')
  
@@ -766,7 +891,7 @@ index 058338f..2e95774 100644
      def run(self):
          while True:
              try:
-@@ -1632,6 +1651,31 @@ class Hub:
+@@ -1632,6 +1664,48 @@ class Hub:
                  except OSError:
                      pass
                  continue
@@ -774,6 +899,23 @@ index 058338f..2e95774 100644
 +            # their activity from other drivers or the most populated lobby.
 +            if data in (b'PDT2\x00', b'PDT2\x01'):
 +                self.driving(addr, data[4])
++                continue
++            if data == b'PDR2?':
++                # Only J1 uses this. Keep PDH2 and PDS2 unchanged for LAN
++                # and the guests. A repeated poll never creates a new offer.
++                if addr[0].removeprefix('::ffff:') != '192.168.247.11':
++                    continue
++                host = self.worlds['freeroam'].leader_xuid
++                busy = not host
++                for w in self.worlds.values():
++                    with w.mu:
++                        if any(p.user == host and not p.is_bot for p in w.peers.values()):
++                            busy = True
++                ticket = 0 if busy else self.race_exit
++                try:
++                    self.sock.sendto(b'PDR2!' + bytes([int(busy)]) + ticket.to_bytes(4, 'little'), addr)
++                except OSError:
++                    pass
 +                continue
 +            if data in (b'PDH2?', b'PDS2?'):
 +                host = self.worlds['freeroam'].leader_xuid
@@ -798,7 +940,7 @@ index 058338f..2e95774 100644
              if data.startswith(b'FH2O?'):    # Horizon Connect's server list asks whether this server is up
                  info = {}
                  for kind, w in self.worlds.items():
-@@ -1660,7 +1704,7 @@ class Hub:
+@@ -1660,7 +1734,7 @@ class Hub:
  
  
  def start(out_dir, lock, port=5101, host='127.0.0.1', mirror=None, leader_xuid=None, start_hour=10.0, traffic_models=(),
@@ -807,7 +949,7 @@ index 058338f..2e95774 100644
      sock = open_socket(host, port)
      free = Relay(out_dir, lock, sock, 'freeroam', mirror, leader_xuid, start_hour, traffic_models, drivatar_names,
                   drivatar_cars)
-@@ -1670,6 +1714,9 @@ def start(out_dir, lock, port=5101, host='127.0.0.1', mirror=None, leader_xuid=N
+@@ -1670,6 +1744,9 @@ def start(out_dir, lock, port=5101, host='127.0.0.1', mirror=None, leader_xuid=N
            + (f', leader: player {leader_xuid} when present' if leader_xuid else '')
            + ('' if gamedb else '; no game database, so Road Trips have no events'), flush=True)
      for relay in (free, trip):
