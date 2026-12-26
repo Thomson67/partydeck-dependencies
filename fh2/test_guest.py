@@ -550,3 +550,170 @@ def race_recovery():
 
 
 race_recovery()
+
+
+def race_rivals():
+    """Private relay only. Simulate a clean finish, two rematches and a disconnect."""
+    import sqlite3, struct, random
+    import pd_rivals as ai
+    import gameopts, drivatars, nerd
+    random.seed(1313)
+    with tempfile.TemporaryDirectory() as d:
+        db = str(Path(d)/'game.slt')
+        c = sqlite3.connect(db)
+        c.executescript('''
+            CREATE TABLE Data_Car(Id,MediaName,ClassID,PerformanceIndex,ContentId);
+            INSERT INTO Data_Car VALUES (1,'A',4,.82,0),(2,'B',4,.85,0),(3,'C',3,.75,0),
+                (4,'OtherDivision',4,.82,0),(5,'DLC',4,.84,3),(6,'NUL_empty',4,.84,0),
+                (7,'AboveRule',4,.89,0);
+            CREATE TABLE Data_Car_Buckets(CarId,CarBucket);
+            INSERT INTO Data_Car_Buckets VALUES (1,9),(2,9),(3,9),(4,7),(5,9),(6,9),(7,9);
+        ''')
+        c.close()
+        profiles = [dict(GamerTag=f'P{i}', UserSkillLevel=i,
+                         UserInfo=dict(base=dict(temperament=i, pace=i),timeRatioMean=20-i)) for i in range(16)]
+        with patch.object(relay, '__file__', str(Path(d)/'relay.py')):
+            w = relay.Relay(None, threading.Lock(), Mock(), leader_xuid=101)
+            control = Path(d)/'partydeck-rivals.txt'
+            for setting in ('off','???'):
+                control.write_text(setting)
+                relay.private_rivals((w,), db, profiles)
+                assert w.rivals is None
+            control.write_text('expert')
+            relay.private_rivals((w,), db, profiles)
+            assert w.rivals.pace == ai.PACE['expert']
+    assert w.rivals.styles['P1'][0] < w.rivals.styles['P9'][0]
+    assert len(set(ai.PACE.values())) == 8
+    sent = []
+    w.log = Mock()
+    w.send_all = lambda peer, msgs, sequenced=True: sent.extend((peer, m, sequenced) for m in msgs if not peer.is_bot)
+    clock = 1234567
+    w.now = lambda:clock
+    w.leader = 1
+
+    def human():
+        idx = w.free.pop(0)
+        p = relay.Peer(('127.0.0.'+str(idx),5100), idx, next(w.joins))
+        p.user, p.synced, p.finalised, p.ready = 100+idx, True, True, True
+        p.car_id, p.player_id, p.console_id = 1, 0, 0
+        w.peers[p.addr] = p
+        w.names[str(p.user)] = f'J{idx}'
+        pd = nerd.BitWriter().bits(3,8).bits(1,5).bits(65,16).bits(4,8).bits(p.user,64)
+        pd.bits(5,8).bits(1,1).bits(81,8).bits(4,32).bits(82,8).bits(drivatars._f32_bits(.82),32)
+        pd.bits(103,8).bits(1,32).bits(144,8).bits(0,1)
+        for router, ident, payload in ((1,0,pd),(2,1,nerd.BitWriter().bits(0,37)),(3,0,nerd.bool_var(1,True))):
+            w.history.append((idx,7,dict(router=router,id=ident,payload=payload,seq=0)))
+        return p
+
+    def options(track=856):
+        size,bits=gameopts.encode({3:(4,0),4:(32,track),30:(8,4),31:(16,810),32:(16,870),419:(32,1)})
+        w.lobby_log[6,0] = [nerd.BitWriter().bits(bits,size)]
+
+    def countdown():
+        for p in w.peers.values():
+            p.ready = True
+        w.event_state, w.event_due = 'countdown', 0
+        w.event_tick()
+        assert w.event_state == 'loading'
+
+    def grid():
+        nonlocal clock
+        for p in w.peers.values():
+            p.console_vars[nerd.CONSOLE_HAS_LOADED_CARS] = 1
+        w.event_tick()
+        assert w.event_state == 'grid'
+        for p in w.peers.values():
+            p.console_vars[nerd.CONSOLE_RENDER_READY] = 1
+        w.event_tick()
+        assert w.event_state == 'starting'
+        clock = w.event_start
+        w.event_tick()
+        assert w.event_state == 'racing'
+
+    p1,p2 = human(),human()
+    options()
+    countdown()
+    assert not w.bots and w.rivals.key[1] == 856
+    grid()
+    h = ('h',7,dict(a=0,b=0,id=1))
+    def score(msg, fields):
+        w.handle(nerd.packet(nerd.write_fields(msg,[h]+fields)),p1.addr)
+    for i in range(101):
+        clock = w.event_start+i*100
+        body = nerd.BitWriter().bits(drivatars._f32_bits(i*2.),nerd.CAR_BODY_BITS)
+        w.handle(nerd.packet(nerd.car_msg(1,body)),p1.addr)
+        if i%10==0:
+            score(43,[('u',32,drivatars._f32_bits(i/100)),('u',1,0)])
+    times = [('blob',None,struct.pack('<d',10.))]
+    score(44, times*3+[('u',32,1),('u',1,0),('u',1,0)])
+    score(45, times*5+[('u',32,1),('u',24,0),('u',3,0)])
+    assert p1.finished and len(w.rivals.lines)==1, w.log.call_args_list[-4:]
+    w.event_reset('test rematch')
+    options(865)
+    countdown()
+    assert not w.bots
+    w.event_reset('different course')
+    options()
+    countdown()
+    assert len(w.bots)==10 and len(w.participants)==12, w.log.call_args_list[-6:]
+    assert sorted(b.car for b in w.bots)==[1]*5+[2]*5
+    assert not w.free and len(w.names)==12 and len(w.peers)==2
+    for p,msg,_ in sent:
+        if msg.val & 127 != 7:
+            continue
+        o = nerd.read_object(nerd.BitReader(msg.buf,7),7)
+        assert 1 <= o['peer'] <= 11
+        if o['router']==1:
+            assert nerd.read_player_name(o['payload'])[0].startswith('P')
+            assert drivatars.player_model(o['payload']) in (1,2)
+            assert drivatars.player_class(o['payload'])==4
+    sent.clear()
+    grid()
+    grids = [(p,m) for p,m,_ in sent if m.val&127==nerd.MSG_STARTING_GRID]
+    assert len(grids)==2
+    for p,m in grids:
+        reader=nerd.BitReader(m.buf,7)
+        nerd.read_handle(reader,2)
+        assert reader.bits(4)==12
+        handles=[nerd.read_handle(reader,7) for _ in range(12)]
+        assert sorted(h['peer'] for h in handles if h['b'])==list(range(1,12))
+        assert not handles[p.index-1]['b']
+    sent.clear()
+    # No human movement packets during the rematch.
+    for i in range(1,501):
+        clock = w.event_start+i*50
+        w.rivals.tick(w, relay.wire_index)
+    assert all(b.finished for b in w.bots) and not p1.finished and not p2.finished
+    assert len(set(d.factor for d in w.rivals.drivers))>4
+    for p in (p1,p2):
+        ends = []
+        for to,m,seq in sent:
+            if to is not p: continue
+            msg=m.val&127
+            r=nerd.BitReader(m.buf,7)
+            if msg==15:
+                handle,prediction = nerd.read_car(r)
+                assert 1<=handle['peer']<=11 and not seq
+            elif msg==45:
+                fields=nerd.read_fields(r,nerd.MSG_FORMATS[45])
+                assert 1<=fields[0][2]['peer']<=11 and seq
+                ends.append(struct.unpack('<d',fields[1][2])[0])
+        assert len(ends)==10 and len(set(ends))>2
+    w.on_final_score(p1)
+    assert w.event_due == clock+w.EVENT_FINISH_WINDOW_MS
+    w.on_final_score(p2)
+    clock += w.EVENT_END_DELAY_MS
+    w.event_tick()
+    assert not w.bots and not w.rivals.drivers and w.free==list(range(3,12)) and len(w.names)==2
+    assert len(w.history)==6
+    for _ in range(6): human()
+    countdown()
+    assert len(w.bots)==4
+    for p in list(w.peers.values()): w.drop(p,'closed')
+    w.event_tick()
+    assert not w.bots and w.event_state is None and w.free==list(range(1,12))
+    assert not w.history
+    print('Private rivals: profiles, car filters, clean finish, isolated tracks, 2+10 / 8+4, scoring and cleanup passed.')
+
+
+race_rivals()

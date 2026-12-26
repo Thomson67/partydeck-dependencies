@@ -98,6 +98,30 @@ disconnect from a voluntary exit during a race. Rejoining clears the
 offer and the normal guest auto-join mechanism follows the new session.
 The game's timer, normal race completion and manual hosting are unchanged.
 
+In pd9, private hosts can opt into experimental server drivers. The
+private relay uses the existing fh2srv reader for DefaultCache.bin. It
+ranks available offline UserInfo fields and skill within that cache.
+It filters base stock vehicles from the host's read-only game database
+by class, PI and shared buckets with the reference car. The online event
+does not specify the solo car shortlist. No game data ships here.
+
+The first human finish supplies a sampled racing line, vehicle poses
+and scoring landmarks for a rematch. The relay keeps up to six lines in
+memory per activity. Course, race rules and Road Trip event must match.
+Position, pace, avoidance and timing are calculated on the server. The
+native solo AI, tuning, collision physics and result parity remain outside
+this prototype. Only human finishes start the end timer. The relay keeps
+the last synthetic peer internal and maps it to the unused remote slot
+of each console, so the grid can contain twelve cars with indexes 1–11
+on the wire. AI slots are reclaimed on reset. Spectators, tag events,
+unknown data and missing profiles fall back to human races. Leave this
+off for normal play. Tests use synthetic profiles, a temporary database
+and the real relay message formats. Live Azimuth testing is still needed.
+
+Lobby fields and scoring reference FH2MP (Charelene and contributors,
+GPL-3.0, https://github.com/Charelene/FH2MP, native/internal/gameopts,
+native/internal/playersetup and native/internal/game).
+
 The source archive already includes the changes. Build it on Linux with
 Zig 0.14.1 using `sh tools/build.sh`, or apply horizon-connect-proton.patch
 to pristine Xyjio/horizon-connect v1.4.2 and use the same command. The publisher

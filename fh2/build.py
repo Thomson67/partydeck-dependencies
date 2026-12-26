@@ -12,6 +12,7 @@ def package_plugin(source, out):
     with ZipFile(out/'HorizonConnect-PartyDeck.zip', 'w', compression=ZIP_DEFLATED) as z:
         z.write(out/'HorizonConnect-PartyDeck.dll', 'HorizonConnect-PartyDeck.dll')
         z.write(source/'server/relay.py', 'relay.py')
+        z.write(source/'server/pd_rivals.py', 'pd_rivals.py')
         z.write(source/'server/roadtrip.py', 'roadtrip.py')
         z.write(source/'server/traffic.py', 'traffic.py')
         z.write(source/'server/fh2srv.py', 'fh2srv.py')
