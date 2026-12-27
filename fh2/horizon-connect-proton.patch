@@ -1637,7 +1637,7 @@ index 0000000..0b46ede
 +        f = (self.along(s)-self.dist[i])/max(.01,self.dist[j]-self.dist[i])
 +        return tuple(v+f*(w-v) for v,w in zip(a,b)), None
 diff --git a/server/relay.py b/server/relay.py
-index 058338f..f21dd15 100644
+index 058338f..d5800dc 100644
 --- a/server/relay.py
 +++ b/server/relay.py
 @@ -108,6 +108,13 @@ MAX_PLAYERS = 12             # FH2's session size (gameServerPlatform maxAllowed
@@ -1654,7 +1654,23 @@ index 058338f..f21dd15 100644
  class Peer:
      def __init__(self, addr, index, joined):
          self.addr, self.index, self.joined = addr, index, joined
-@@ -189,6 +196,7 @@ class Relay:
+@@ -124,6 +131,7 @@ class Peer:
+         self.out_seq = {}                    # (owner index, router, id) -> last seq of that object sent to this peer
+         self.leader_shown = {}               # owner index -> IsLeader last sent to this peer for that PlayerData
+         self.own_leader = None               # IsLeader last sent for its own PlayerData
++        self.race_team = 0                   # last PlayerChoices.TeamId, cleared on an individual start
+         self.last_seen = time.monotonic()
+         self.cars = 0
+         self.collisions = 0
+@@ -176,6 +184,7 @@ class Relay:
+         self.owners = {}                     # (router, id) of a server object -> peer index that was granted it
+         self.event = {}                      # the SessionHost's event vars as set so far
+         self.event_state, self.event_due, self.event_start, self.participants = None, 0, 0, []
++        self.team_race = False
+         self.tag = None                      # the event's tag mode (King / Infection), if it is one (tag_start)
+         self.grants = {}                     # (router, id) -> (peer index, when) of the last ownership grant
+         self.lobby_seq = {}                  # (router, id) -> the owner's last update seq
+@@ -189,6 +198,7 @@ class Relay:
          self.drivatar_names = list(drivatar_names)   # the single-player Drivatars' gamertags
          self.drivatar_cars = dict(drivatar_cars or {})   # car id -> class: the cars they may drive
          self.bots = []                       # the Drivatars in the current event (Peer with is_bot)
@@ -1662,7 +1678,7 @@ index 058338f..f21dd15 100644
          self.bot_source = None               # the console whose objects and car they copy (the leader)
          self.garages = {}                    # player id -> cars per class (the Hub's, shared by both sessions)
          self.rt = roadtrip.RoadTrip(self, gamedb) if kind == 'roadtrip' else None
-@@ -276,7 +284,7 @@ class Relay:
+@@ -276,7 +286,7 @@ class Relay:
          else:
              seq = (to.out_seq[key] + 1) % 255
          to.out_seq[key] = seq
@@ -1671,7 +1687,7 @@ index 058338f..f21dd15 100644
  
      def in_order(self, peer, msg, o):
          """A console's object messages in its own order: (msg, o) pairs ready to pass on."""
-@@ -305,9 +313,17 @@ class Relay:
+@@ -305,9 +315,17 @@ class Relay:
  
      def drop(self, peer, why):
          """Forget a console: its objects go from the history, and the others delete them."""
@@ -1690,7 +1706,7 @@ index 058338f..f21dd15 100644
              self.free.append(peer.index); self.free.sort()
          self.history = [h for h in self.history if h[0] != peer.index]
          self.seen = {k for k in self.seen if k[0] != peer.index}
-@@ -315,7 +331,7 @@ class Relay:
+@@ -315,7 +333,7 @@ class Relay:
          n = 0
          for p in self.peers.values():
              mine = [k for k in p.out_seq if k[0] == peer.index]
@@ -1699,7 +1715,7 @@ index 058338f..f21dd15 100644
              p.leader_shown.pop(peer.index, None)
              if deletes and p.synced:
                  self.send_all(p, deletes)
-@@ -330,7 +346,7 @@ class Relay:
+@@ -330,7 +348,7 @@ class Relay:
          if peer.index == self.leader:
              self.leader = None
          self.update_leader()
@@ -1708,7 +1724,7 @@ index 058338f..f21dd15 100644
              self.rt.left(peer)
          if not self.peers:                   # the session is over: the next one gets its own weather and lobby
              self.weather, self.weather_asked, self.next_weather = None, None, {}
-@@ -501,7 +517,8 @@ class Relay:
+@@ -501,7 +519,8 @@ class Relay:
              self.join_prompt(p)
          for p in self.peers.values():
              self.unhide(p, 'a new event')
@@ -1718,7 +1734,7 @@ index 058338f..f21dd15 100644
          return note + f'; join prompt to {[p.index for p in others]}'
  
      def roadtrip_event(self, race):
-@@ -591,7 +608,7 @@ class Relay:
+@@ -591,10 +610,64 @@ class Relay:
              return '-> all finished'
          if self.tag:
              return '-> finished'                # a tag event ends at its time limit (or when all have finished)
@@ -1727,8 +1743,68 @@ index 058338f..f21dd15 100644
              self.event_due = now + self.EVENT_FINISH_WINDOW_MS
          return '-> finished'
  
-@@ -604,6 +621,8 @@ class Relay:
++    def private_host(self):
++        hub = getattr(self, 'hub', None)
++        return hub.worlds['freeroam'].leader_xuid if hub else self.leader_xuid
++
++    def assign_teams(self, racers):
++        # FH2MP (GPL-3.0), gameopts.NumTeams and World.SetPlayerTeam:
++        # GameOptions 428 selects two teams. PlayerChoices 90 is one bit.
++        # Handle owners receive server updates and the other racers receive
++        # updates to their own copies, each with its existing sequence.
++        if self.team_race:
++            host = self.private_host()
++            # Private seat addresses are fixed even when P2 joins after P3.
++            humans = sorted((p for p in racers if not p.is_bot),
++                            key=lambda p: (p.user != host, p.addr[0].removeprefix('::ffff:')))
++            pace = {d.bot: d.factor for d in self.rivals.drivers} if self.rivals else {}
++            bots = sorted((p for p in racers if p.is_bot), key=lambda p:-pace.get(p, 0))
++            teams, counts = {}, [0, 0]
++            for i, p in enumerate(humans):
++                # Keep the first two seats together unless they are the
++                # entire field. Fill the smaller side with other players.
++                side = 0 if i < 2 and len(racers) > 2 else int(counts[0] > counts[1])
++                teams[p] = side
++                counts[side] += 1
++            # Fill the smaller side first. At equal headcounts give the
++            # faster remaining car to the side with less combined AI pace.
++            strength = [0., 0.]
++            for p in bots:
++                side = min((0, 1), key=lambda t: (counts[t], strength[t]))
++                teams[p] = side
++                counts[side] += 1
++                strength[side] += pace.get(p, 0)
++            self.log(f'event {self.event_no}: teams ' + ' '.join(
++                f'{p.index}={"blue" if team else "red"}' for p, team in teams.items()))
++        else:
++            teams = {p: 0 for p in racers if p.race_team}
++        if not teams:
++            return
++        for p, team in teams.items():
++            p.race_team = team
++        for to in racers:
++            if to.is_bot:
++                continue
++            messages = []
++            for p, team in teams.items():
++                if p.player_id is None:
++                    continue
++                payload = nerd.bool_var(90, team, nerd.PLAYER_INDEX_BITS)
++                if p is to:
++                    messages.append(self.server_var(to, nerd.PLAYER_ROUTER, p.player_id, payload))
++                elif (p.index, nerd.PLAYER_ROUTER, p.player_id) in to.out_seq:
++                    messages.append(self.relayed(to, p.index, 8, nerd.PLAYER_ROUTER, p.player_id, payload))
++            if messages:
++                self.send_all(to, messages)
++
+     def event_reset(self, why):
+         for p in self.participants:
+             if p.addr in self.peers:
+@@ -602,8 +675,11 @@ class Relay:
+             p.ready = p.finished = False
+         self.set_session_host(race_ready=0, participants_selected=0, in_race=0)
          self.event_state, self.participants, self.prompted, self.tag = None, [], set(), None
++        self.team_race = False
          self.log(f'event {self.event_no}: over ({why})')
          self.bots_remove('the event is over')
 +        if self.rivals:
@@ -1736,13 +1812,11 @@ index 058338f..f21dd15 100644
          if self.rt:
              self.rt.next_event()
  
-@@ -644,14 +663,20 @@ class Relay:
+@@ -644,14 +720,18 @@ class Relay:
                      p.console_vars.pop(var, None)
                  p.finished = False
                  self.send_all(p, [self.set_console_var(p, nerd.CONSOLE_PARTICIPATING_IN_RACE, True)])
 -            self.set_session_host(participants_selected=1)
-+            if not self.rivals:
-+                self.set_session_host(participants_selected=1)
              self.event_state, self.event_due = 'loading', now + self.EVENT_GATHER_MS
              self.event_loading_at, self.event_grid_at, self.event_last_loaded_at = now, None, None
              self.tag_start()
@@ -1752,13 +1826,13 @@ index 058338f..f21dd15 100644
 +                if self.rivals:
 +                    self.rival_call('begin', self, MAX_PLAYERS)
                  self.bots_join()
-+            if self.rivals:
-+                # The consoles start loading the selected field on this edge.
-+                self.set_session_host(participants_selected=1)
++            # The consoles start loading the selected field on this edge.
++            self.assign_teams(self.participants)
++            self.set_session_host(participants_selected=1)
              self.log(f'event {self.event_no}: participants '
                    f'{", ".join(self.who(p) for p in self.participants)}')
          elif self.event_state == 'loading':
-@@ -675,13 +700,19 @@ class Relay:
+@@ -675,13 +755,21 @@ class Relay:
                  self.log(f'event {self.event_no}: not loaded after '
                        f'{(now - self.event_loading_at) / 1000:.0f} s, taken out of the event: '
                        f'{", ".join(self.who(p) for p in late)}')
@@ -1769,18 +1843,20 @@ index 058338f..f21dd15 100644
              if len(loaded) == len(self.participants):
                  cars = [p for p in loaded if p.car_id is not None]
 +                if self.rivals and self.rivals.drivers:
-+                    hub = getattr(self, 'hub', None)
-+                    host = hub.worlds['freeroam'].leader_xuid if hub else self.leader_xuid
-+                    self.rival_call('place_grid', cars, host)
++                    self.rival_call('place_grid', cars, self.private_host())
 +                    if not self.bots:
 +                        cars = [p for p in loaded if not p.is_bot and p.car_id is not None]
++                if self.team_race:
++                    # Car selection may refresh PlayerChoices. Reapply before
++                    # the grid, balancing only those who actually loaded.
++                    self.assign_teams([p for p in loaded if p in cars])
                  for to in self.participants:
 -                    grid = [dict(a=0, b=0, id=p.car_id) if p is to else dict(a=0, b=1, id=p.car_id, peer=p.index) for p in cars]
 +                    grid = [dict(a=0, b=0, id=p.car_id) if p is to else dict(a=0, b=1, id=p.car_id, peer=wire_index(to, p.index)) for p in cars]
                      self.send_all(to, [nerd.starting_grid(grid)])
                      to.console_vars.pop(nerd.CONSOLE_RENDER_READY, None)   # from here: ready in the race scene
                  for bot in self.bots:                # a Drivatar is in the race scene at once
-@@ -695,7 +726,7 @@ class Relay:
+@@ -695,7 +783,7 @@ class Relay:
              # With the grid each console switches to the race route; it says RenderReady when the race scene is
              # up (the starting grid screen). Then the start time goes out, a few seconds ahead.
              rendered = [p for p in self.participants if p.console_vars.get(nerd.CONSOLE_RENDER_READY)]
@@ -1789,7 +1865,7 @@ index 058338f..f21dd15 100644
                  self.event_reset('no console got to the starting grid')
                  return
              if len(rendered) == len(self.participants) or now >= self.event_due:
-@@ -720,6 +751,8 @@ class Relay:
+@@ -720,6 +808,8 @@ class Relay:
              self.set_session_host(in_race=1, race_start_time=self.event_start)
              self.event_state, self.event_due = 'racing', now + self.EVENT_MAX_RACE_MS
              self.log(f'event {self.event_no}: in race')
@@ -1798,7 +1874,7 @@ index 058338f..f21dd15 100644
              if self.rt:
                  self.rt.in_event()
          if self.tag and self.event_state in ('grid', 'starting', 'racing'):
-@@ -743,18 +776,30 @@ class Relay:
+@@ -743,18 +833,30 @@ class Relay:
  
      # ---- Drivatars (drivatars.py) ---------------------------------------------------------------------------------
  
@@ -1834,7 +1910,7 @@ index 058338f..f21dd15 100644
          taken = set(self.names.values())
          pool = [x for x in self.drivatar_names if x not in taken]
          model = cls = None                   # the leader's car and its class: the Drivatars get cars of that class
-@@ -766,30 +811,36 @@ class Relay:
+@@ -766,30 +868,36 @@ class Relay:
          cars = drivatars.pick_cars(self.drivatar_cars, model, n, cls) if model else [0] * n
          random.shuffle(pool)
          for k in range(n):
@@ -1877,7 +1953,7 @@ index 058338f..f21dd15 100644
          for bot in self.bots:                # in the session (as the server says of a console that has entered it)
              self.set_console_var(bot, nerd.CONSOLE_SESSION_ENTRY_FINALISED, True)
              self.set_console_var(bot, nerd.CONSOLE_READY, True)
-@@ -831,6 +882,7 @@ class Relay:
+@@ -831,6 +939,7 @@ class Relay:
          bots, self.bots, self.bot_source = self.bots, [], None
          self.participants = [p for p in self.participants if not p.is_bot]
          for bot in bots:
@@ -1885,7 +1961,31 @@ index 058338f..f21dd15 100644
              self.drop(bot, f'Drivatar removed: {why}')
  
      # ---- tag modes (King, Infection) ----------------------------------------------------------------------------
-@@ -984,8 +1036,10 @@ class Relay:
+@@ -852,12 +961,15 @@ class Relay:
+     def tag_start(self):
+         """Is the event a tag mode? (from the leader's GameOptions, all of its updates merged)"""
+         self.tag = None
++        self.team_race = False
+         for key, log in self.lobby_log.items():
+             state = gameopts.merge([(u.pos, u.val) for u in log])
+             if state is None:
+                 self.log(f'event {self.event_no}: options {key} can\'t be read')
+                 continue
+             mode = gameopts.tag_mode(*state)
++            if key == (LOBBY_ROUTER, 0):
++                self.team_race = gameopts.fields(*state).get(428) == (2, 2)
+             self.log(f'event {self.event_no}: options {key}: {state[0]} bits, header '
+                   f'{state[1] & 0xFFFFFFFFFF:010x}' + (f', {self.TAG_MODES[mode][0]}' if mode else ''))
+             if mode and not self.tag:
+@@ -866,6 +978,7 @@ class Relay:
+                 self.tag = dict(name=name, per_it=per_it, seconds=seconds, guessed=mode == gameopts.RACE_MODE_KING,
+                                 buckets={}, assigned=False, assign_at=None, end_at=None, sent_at=None, repeats=[], tags=0)
+         if self.tag:
++            self.team_race = False
+             self.log(f'event {self.event_no}: tag mode {self.tag["name"]}'
+                   + (' (assumed until the first tag)' if self.tag['guessed'] else '')
+                   + f', time limit {self.tag["seconds"]:g} s')
+@@ -984,8 +1097,10 @@ class Relay:
  
      def traffic_loop(self):
          while True:
@@ -1897,7 +1997,7 @@ index 058338f..f21dd15 100644
                  try:
                      self.traffic.tick()
                  except Exception as e:
-@@ -1161,7 +1215,11 @@ class Relay:
+@@ -1161,7 +1276,11 @@ class Relay:
                                              roadtrip.synced_vars(State=roadtrip.INITIALISING), type=roadtrip.SYNCED_TYPE))
          if self.weather is not None:
              world.append(self.server_object(peer, 7, nerd.WEATHER_ROUTER, 0, nerd.weather_vars(self.weather)))
@@ -1909,7 +2009,7 @@ index 058338f..f21dd15 100644
              world.append(self.relayed(peer, owner, msg, o['router'], o['id'], o['payload'], o.get('type', 0), o['seq']))
          self.send_all(peer, world)
          self.show_leader(peer)
-@@ -1175,6 +1233,8 @@ class Relay:
+@@ -1175,6 +1294,8 @@ class Relay:
              return h
          if not h['b']:                       # the owner's own car
              return dict(h, b=1, peer=owner.index)
@@ -1918,7 +2018,7 @@ index 058338f..f21dd15 100644
          if h['peer'] == to.index:            # the receiver's own car
              return dict(h, b=0)
          if not any(p.index == h['peer'] for p in self.peers.values()):
-@@ -1255,6 +1315,9 @@ class Relay:
+@@ -1255,6 +1376,9 @@ class Relay:
                  notes.append(f'{name} reason {resp["reason"]}')
                  if resp['reason'] == 6 and not peer.synced:
                      peer.synced, peer.synced_at = True, time.monotonic()
@@ -1928,7 +2028,7 @@ index 058338f..f21dd15 100644
                      notes.append(f'synced; sent the world ({self.on_synced(peer)} objects)')
              elif msg == 2:
                  notes.append(name)
-@@ -1330,11 +1393,15 @@ class Relay:
+@@ -1330,11 +1454,15 @@ class Relay:
                  peer.cars += 1
                  if not h['a'] and not h['b']:
                      peer.car_id = h['id']
@@ -1945,7 +2045,7 @@ index 058338f..f21dd15 100644
                  notes.append(name)
              elif msg == 21:
                  # MsgCarCollision: the car's handle, then 192 bits (all 1251 captured 2026-11-04 are followed by a
-@@ -1369,6 +1436,8 @@ class Relay:
+@@ -1369,6 +1497,8 @@ class Relay:
                      peer.last_fields[msg] = (fields, time.monotonic())
                      (unseq if msg in FORWARD_UNSEQUENCED else seqd).append(('fields', msg, fields))
                      notes.append(name)
@@ -1954,7 +2054,7 @@ index 058338f..f21dd15 100644
                      if msg == nerd.MSG_SCORE_KEYFRAME:
                          notes.append(self.on_final_score(peer))
                  elif msg in (nerd.FULL_WEATHER, nerd.ATMOSPHERE, nerd.PRECIPITATION):
-@@ -1524,6 +1593,11 @@ class TrafficHost:
+@@ -1524,6 +1654,11 @@ class TrafficHost:
          """Event participants have their own traffic (1), apart from free roam's (0)."""
          return 1 if self.r.event_state and p in self.r.participants else 0
  
@@ -1966,7 +2066,7 @@ index 058338f..f21dd15 100644
      def car_pos(self, p):
          return p.pos
  
-@@ -1562,6 +1636,8 @@ class Hub:
+@@ -1562,6 +1697,8 @@ class Hub:
          self.where = {}                              # address -> kind
          self.garages = {}                            # player id (text) -> cars per class (FH2C!, for the Road Trip)
          self.garage_at = {}                          # player id (text) -> when it was sent (monotonic)
@@ -1975,7 +2075,7 @@ index 058338f..f21dd15 100644
          for w in worlds.values():
              w.garages, w.hub = self.garages, self
  
-@@ -1616,6 +1692,20 @@ class Hub:
+@@ -1616,6 +1753,20 @@ class Hub:
                  self.garages[xuid] = counts
                  trip.log(f'garage of player {xuid}: cars per class D..X {counts}')
  
@@ -1996,7 +2096,7 @@ index 058338f..f21dd15 100644
      def run(self):
          while True:
              try:
-@@ -1632,6 +1722,48 @@ class Hub:
+@@ -1632,6 +1783,48 @@ class Hub:
                  except OSError:
                      pass
                  continue
@@ -2045,7 +2145,7 @@ index 058338f..f21dd15 100644
              if data.startswith(b'FH2O?'):    # Horizon Connect's server list asks whether this server is up
                  info = {}
                  for kind, w in self.worlds.items():
-@@ -1659,17 +1791,45 @@ class Hub:
+@@ -1659,17 +1852,45 @@ class Hub:
              self.route(data, addr).datagram(data, addr)
  
  

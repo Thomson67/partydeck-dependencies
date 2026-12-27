@@ -599,6 +599,10 @@ def race_rivals():
         p = relay.Peer(('127.0.0.'+str(idx),5100), idx, next(w.joins))
         p.user, p.synced, p.finalised, p.ready = 100+idx, True, True, True
         p.car_id, p.player_id, p.console_id = 1, 0, 0
+        # Both consoles have already received each other's PlayerData.
+        for q in w.peers.values():
+            q.out_seq[idx,1,p.player_id] = 0
+            p.out_seq[q.index,1,q.player_id] = 0
         w.peers[p.addr] = p
         w.names[str(p.user)] = f'J{idx}'
         pd = nerd.BitWriter().bits(3,8).bits(1,5).bits(65,16).bits(4,8).bits(p.user,64)
@@ -611,6 +615,38 @@ def race_rivals():
     def options(track=856):
         size,bits=gameopts.encode({3:(4,0),4:(32,track),30:(8,4),31:(16,810),32:(16,870),419:(32,1)})
         w.lobby_log[6,0] = [nerd.BitWriter().bits(bits,size)]
+
+    def team_option(n):
+        size,bits = gameopts.encode({428:(2,n),429:(3,1)})
+        w.lobby_log[6,0].append(nerd.BitWriter().bits(bits,size))
+
+    def read_teams(messages):
+        values = {}
+        for to, m, sequenced in messages:
+            if m.val&127 != 8:
+                continue
+            o = nerd.read_object(nerd.BitReader(m.buf,7),8)
+            data = o['payload']
+            if o['router'] != 1 or data.pos != 9 or data.val&255 != 90:
+                continue
+            assert sequenced and o['b'] and o['id'] == 0
+            if o['a']:
+                owner = to.index
+            else:
+                assert 1 <= o['peer'] <= 11
+                owner = 12 if o['peer']==to.index else o['peer']
+            values.setdefault(to.index,{})[owner] = data.val>>8
+        return values
+
+    def check_teams(messages):
+        expected = {p.index:p.race_team for p in w.participants}
+        people = [p for p in w.participants if not p.is_bot]
+        assert w.team_race and abs(len(expected) - 2*sum(expected.values())) <= 1
+        assert read_teams(messages) == {p.index:expected for p in people}
+        if p1 in people and p2 in people:
+            assert (p1.race_team == p2.race_team) == (len(expected)>2)
+        if len(people)==2 and len(w.bots)==10:
+            assert sum(b.race_team == p1.race_team for b in w.bots) == 4
 
     def countdown():
         for p in w.peers.values():
@@ -630,13 +666,15 @@ def race_rivals():
         if shuffled:
             expected = expected[4:] + expected[:4]
         elif w.bots:
-            expected = w.bots + list(reversed(racers))
+            expected = w.bots + [p for p in racers if p is not p1] + [p1]
         def rotate(cars):
             cars[:] = cars[4:] + cars[:4]
         with patch.object(ai.random, 'shuffle', side_effect=rotate) as shuffle:
             w.event_tick()
             assert shuffle.call_count == int(shuffled)
         assert w.event_state == 'grid'
+        if w.team_race:
+            check_teams(sent[start:])
         # Decode the physical grid on each console, including the remote
         # slot that maps to a different handle for each human.
         grids = [(p,m) for p,m,_ in sent[start:] if m.val&127 == nerd.MSG_STARTING_GRID]
@@ -725,11 +763,13 @@ def race_rivals():
         c.close()
         w.rivals.db = str(game)
         options(859)
+        team_option(2)
         # One normal free roam car update before the grid. No race samples.
         body = nerd.BitWriter().bits((3000<<96) | (12345<<192) | (1<<395),nerd.CAR_BODY_BITS)
         w.handle(nerd.packet(nerd.car_msg(1,body)),p1.addr)
         assert w.rivals.poses.by_heading
         countdown()
+        check_teams(sent)
         assert not w.rivals.lines and not w.rivals.traces
         assert len(w.bots)==10 and len(w.participants)==12, w.log.call_args_list[-6:]
         line=w.rivals.drivers[0].line
@@ -768,6 +808,16 @@ def race_rivals():
         w.event_reset('first race using OWT')
         assert len(w.names)==2 and not w.bots
         sent.clear()
+        # A player leaves between selection and the grid. Rebalance the
+        # loaded cars and keep the non-racing client out of the team update.
+        countdown()
+        check_teams(sent)
+        w.on_ready_request(p2, [('h',7,{}),('u',1,0)])
+        assert w.participants == [p1]+w.bots
+        sent.clear()
+        grid()
+        w.event_reset('P2 withdrew while loading')
+        sent.clear()
         # P2 ignores the invite. Its live handles must stay available.
         p1.ready, p2.ready = True, False
         p2.console_vars.clear()
@@ -778,6 +828,7 @@ def race_rivals():
         clock += 1
         w.event_tick()
         assert w.event_state=='loading' and w.participants == [p1]+w.bots
+        check_teams(sent)
         assert len(w.bots)==10 and {b.index for b in w.bots}==set(range(3,13))
         assert not any(k[0]>=3 for k in p2.out_seq)
         w.rivals.grid_mode = 'last'
@@ -941,8 +992,37 @@ def race_rivals():
     assert not w.bots and not w.rivals.drivers and w.free==list(range(3,12)) and len(w.names)==2
     assert len(w.history)==6
     for _ in range(6): human()
+    sent.clear()
+    team_option(2)
     countdown()
     assert len(w.bots)==4
+    check_teams(sent)
+    grid()
+    w.event_reset('team race over')
+    # An individual rematch clears the old blue team for both the
+    # owners and their opponents, even when AI has been switched off.
+    w.rivals = None
+    team_option(0)
+    blue = {p.index:0 for p in w.peers.values() if p.race_team}
+    sent.clear()
+    countdown()
+    assert not w.team_race and blue
+    assert read_teams(sent) == {p.index:blue for p in w.peers.values()}
+    w.event_reset('individual race over')
+    # Ignore an apparent team choice on another lobby object.
+    w.lobby_log[6,2] = w.lobby_log[6,0][-2:-1]
+    sent.clear()
+    countdown()
+    assert not w.team_race and not read_teams(sent)
+    w.event_reset('unrelated options')
+    # Two entrants without AI need one opponent each.
+    for p in list(w.peers.values())[2:]:
+        w.drop(p,'closed')
+    team_option(2)
+    sent.clear()
+    countdown()
+    check_teams(sent)
+    print('Team races: two humans together, 6v6, 6v5, 8 humans and 4 AI, individual reset and 1v1 passed.')
     for p in list(w.peers.values()): w.drop(p,'closed')
     w.event_tick()
     assert not w.bots and w.event_state is None and w.free==list(range(1,12))

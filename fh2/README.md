@@ -147,6 +147,17 @@ AI movement and scoring wait 4.5 seconds after the relay enters the racing
 state, 1.5 seconds longer than in pd11. The fallback recording uses the
 same clock. This is an estimate that needs a visual check against GO.
 
+In pd13 a two-team race uses the merged GameOptions NumTeams field
+(428). The relay assigns PlayerChoices.TeamId (90) before car selection
+and again on the final grid. P1 and P2 race together when there is an
+opponent. With ten AI cars this gives them four AI teammates against six
+opponents. Other human entrants and then AI fill the smaller team first.
+At equal headcounts the next fastest AI joins the side with less combined
+AI pace. Two humans alone race one on one. Individual starts clear stale
+assignments. King and Infection retain their existing rules.
+Protocol references in FH2MP include gameopts.NumTeams, game/consts.go
+and game/objects.go (SetPlayerTeam).
+
 Lobby fields, velocity, spin and scoring reference FH2MP (Charelene and contributors,
 GPL-3.0, https://github.com/Charelene/FH2MP, native/internal/gameopts,
 native/internal/playersetup and native/internal/game).
