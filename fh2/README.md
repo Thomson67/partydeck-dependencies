@@ -113,7 +113,7 @@ native solo AI, tuning, collision physics and result parity remain outside
 this prototype. Only human finishes start the end timer. The relay keeps
 the last synthetic peer internal and maps it to the unused remote slot
 of each console, so the grid can contain twelve cars with indexes 1–11
-on the wire. AI slots are reclaimed on reset. Spectators, tag events,
+on the wire. AI slots are reclaimed on reset. Tag events,
 unknown data and missing profiles fall back to human races. Leave this
 off for normal play. Tests use synthetic profiles, a temporary database
 and the real relay message formats. Live Azimuth testing is still needed.
@@ -130,6 +130,15 @@ score messages still need in-game validation. Unsupported lines fall back to
 the pd9 method. The relay never writes the game's files. Tests use synthetic
 sprints, forks and circuits. Format reference from the FH2 Modding Guide:
 https://fh2mods.com/developers/docs/guide/10-file-formats
+
+In pd11 one human can race while others keep driving in Free Roam.
+Every connected console keeps a session slot. With two connected humans
+the relay can add ten rivals whether one or both enter. With only one
+connected human it can add eleven. Only race entrants receive rival
+objects, movement and scores. The relay holds AI movement and scoring
+for three seconds after entering the racing state to match the visible
+countdown. The fallback recording uses the same clock. The hold is an
+estimate and needs a visual check against GO on Azimuth.
 
 Lobby fields, velocity, spin and scoring reference FH2MP (Charelene and contributors,
 GPL-3.0, https://github.com/Charelene/FH2MP, native/internal/gameopts,

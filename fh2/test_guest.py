@@ -619,17 +619,38 @@ def race_rivals():
 
     def grid():
         nonlocal clock
-        for p in w.peers.values():
+        racers = [p for p in w.participants if not p.is_bot]
+        for p in racers:
             p.console_vars[nerd.CONSOLE_HAS_LOADED_CARS] = 1
         w.event_tick()
         assert w.event_state == 'grid'
-        for p in w.peers.values():
+        for p in racers:
             p.console_vars[nerd.CONSOLE_RENDER_READY] = 1
         w.event_tick()
         assert w.event_state == 'starting'
+        assert w.event_start == clock + w.EVENT_START_DELAY_MS
         clock = w.event_start
         w.event_tick()
         assert w.event_state == 'racing'
+        assert w.rivals.go_at == clock + 3000
+        assert w.rivals.last is None
+
+    def lights():
+        nonlocal clock
+        before = [(d.s, d.lane, d.v, d.next_score) for d in w.rivals.drivers]
+        assert before
+        n = len(sent)
+        for ms in (0, 1000, 2000, 2999, 3000):
+            clock = w.event_start + ms
+            w.rivals.tick(w, relay.wire_index)
+            assert w.rivals.last is None and len(sent)==n
+            assert before == [(d.s, d.lane, d.v, d.next_score) for d in w.rivals.drivers]
+        # No human input and no accumulated motion from the countdown.
+        clock += 20
+        w.rivals.tick(w, relay.wire_index)
+        assert len(sent)>n
+        assert all(0 < d.v < .4 and 0 < d.s-old[0] < .01
+                   for d,old in zip(w.rivals.drivers,before))
 
     def route(segments, points):
         payload = struct.pack('<QQIIiI',0,0,len(segments),len(points),-1,0)
@@ -689,8 +710,9 @@ def race_rivals():
         assert all(b.car in (1,2) for b in w.bots)
         grid()
         sent.clear()
+        lights()
         for i in range(1,501):
-            clock = w.event_start+i*50
+            clock = w.rivals.go_at+i*50
             w.rivals.tick(w, relay.wire_index)
         assert all(b.finished for b in w.bots) and not p1.finished and not p2.finished
         for to in [p1,p2]:
@@ -718,6 +740,60 @@ def race_rivals():
         w.event_reset('first race using OWT')
         assert len(w.names)==2 and not w.bots
         sent.clear()
+        # P2 ignores the invite. Its live handles must stay available.
+        p1.ready, p2.ready = True, False
+        p2.console_vars.clear()
+        w.on_request_race(p1)
+        clock = w.event_due-1
+        w.event_tick()
+        assert w.event_state=='countdown' and not w.bots
+        clock += 1
+        w.event_tick()
+        assert w.event_state=='loading' and w.participants == [p1]+w.bots
+        assert len(w.bots)==10 and {b.index for b in w.bots}==set(range(3,13))
+        assert not any(k[0]>=3 for k in p2.out_seq)
+        grid()
+        assert not p2.ready and not p2.console_vars
+        grids = [(p,m) for p,m,_ in sent if m.val&127==nerd.MSG_STARTING_GRID]
+        assert len(grids)==1 and grids[0][0] is p1
+        reader=nerd.BitReader(grids[0][1].buf,7)
+        nerd.read_handle(reader,2)
+        assert reader.bits(4)==11
+        assert not nerd.read_handle(reader,7)['b']
+        assert {nerd.read_handle(reader,7)['peer'] for _ in range(10)} == set(range(1,12))-{p2.index}
+        lights()
+        for i in range(1,501):
+            clock = w.rivals.go_at+i*50
+            w.rivals.tick(w, relay.wire_index)
+        assert sum(1 for p,m,_ in sent if p is p1 and m.val&127==45)==10
+        assert not any(p is p2 and m.val&127 in (7,15,39,40,43,44,45) for p,m,_ in sent)
+        # A reconnected console receives the human world without the AI field.
+        w.drop(p2,'closed')
+        p2 = human()
+        p2.ready = False
+        with patch.object(w,'send'):
+            w.on_synced(p2)
+        assert (p1.index,1,p1.player_id) in p2.out_seq
+        assert not any(k[0] in range(3,13) for k in p2.out_seq)
+        w.on_final_score(p1)
+        clock += w.EVENT_END_DELAY_MS
+        w.event_tick()
+        assert w.event_state is None and not w.bots and w.rivals.go_at is None
+        assert w.free==list(range(3,12)) and w.peers[p2.addr] is p2 and p2.synced
+        assert len(w.history)==6
+        sent.clear()
+        w.drop(p2,'closed')
+        countdown()
+        assert len(w.bots)==11 and w.participants==[p1]+w.bots
+        assert {relay.wire_index(p1,b.index) for b in w.bots}==set(range(1,12))
+        grid()
+        lights()
+        w.event_reset('P1 alone in private relay')
+        assert w.free==list(range(2,12)) and len(w.history)==3
+        p2=human()
+        assert p2.index==2
+        sent.clear()
+        print('Private starts: P1 + 10 with P2 outside the race, P1 + 11 alone, 3-2-1 and cleanup passed.')
         path.write_bytes(circle)
         nt = folder/'Tracks'/'Anthem'/'trackroutes'/'Route414.nt'
         nt.parent.mkdir(parents=True)
@@ -741,7 +817,7 @@ def race_rivals():
         assert math.dist(racer.line.location(-.01,0)[0],racer.line.location(.01,0)[0]) < .03
         grid()
         for i in range(1,651):
-            clock=w.event_start+i*100
+            clock=w.rivals.go_at+i*100
             w.rivals.tick(w, relay.wire_index)
         assert all(b.finished for b in w.bots)
         assert all(driver.laps==2 for driver in w.rivals.drivers)
@@ -764,8 +840,10 @@ def race_rivals():
     h = ('h',7,dict(a=0,b=0,id=1))
     def score(msg, fields):
         w.handle(nerd.packet(nerd.write_fields(msg,[h]+fields)),p1.addr)
+    w.handle(nerd.packet(nerd.car_msg(1,body)),p1.addr)
+    assert not w.rivals.traces[p1].points
     for i in range(101):
-        clock = w.event_start+i*100
+        clock = w.rivals.go_at+i*100
         body = nerd.BitWriter().bits(drivatars._f32_bits(i*2.),nerd.CAR_BODY_BITS)
         w.handle(nerd.packet(nerd.car_msg(1,body)),p1.addr)
         if i%10==0:
@@ -806,8 +884,9 @@ def race_rivals():
         assert not handles[p.index-1]['b']
     sent.clear()
     # No human movement packets during the rematch.
+    lights()
     for i in range(1,501):
-        clock = w.event_start+i*50
+        clock = w.rivals.go_at+i*50
         w.rivals.tick(w, relay.wire_index)
     assert all(b.finished for b in w.bots) and not p1.finished and not p2.finished
     assert len(set(d.factor for d in w.rivals.drivers))>4

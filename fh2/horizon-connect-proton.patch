@@ -823,10 +823,10 @@ index 2f636b0..69f14c6 100644
  print(f'fh2srv listening on {args.host}:{args.port}, ' + (f'captures in {args.out}' if args.captures else 'no captures'), flush=True)
 diff --git a/server/pd_rivals.py b/server/pd_rivals.py
 new file mode 100644
-index 0000000..91ffeff
+index 0000000..d632571
 --- /dev/null
 +++ b/server/pd_rivals.py
-@@ -0,0 +1,525 @@
+@@ -0,0 +1,543 @@
 +"""Experimental PartyDeck private races (GPL-3.0).
 +
 +Use the game's offline UserInfo profiles and stock vehicles. The server has
@@ -852,6 +852,9 @@ index 0000000..91ffeff
 +STAMP = nerd.CAR_BODY_BITS - 32
 +MAX_FRAMES = 18000
 +MAX_LINES = 6
++# FH2 begins the visible 3-2-1 when the private relay enters "in race".
++# The earlier grid/start handshake is shared with the human consoles.
++LIGHTS_MS = 3000
 +
 +
 +def catalog(path):
@@ -1210,7 +1213,7 @@ index 0000000..91ffeff
 +        self.clear()
 +
 +    def clear(self):
-+        self.key = self.last = None
++        self.key = self.last = self.go_at = None
 +        self.traces, self.drivers = {}, []
 +
 +    def eligible(self, key, line):
@@ -1259,7 +1262,11 @@ index 0000000..91ffeff
 +
 +    def begin(self, r, limit):
 +        self.clear()
-+        if not 2 <= len(r.participants) < limit or set(r.participants) != set(r.peers.values()):
++        # The invite has closed. Even consoles staying in free roam keep
++        # their remote handles, but only racers take a grid position.
++        count = limit - len(r.peers)
++        if count <= 0 or not r.participants or any(
++                not p.synced or r.peers.get(p.addr) is not p for p in r.participants):
 +            return
 +        self.key = event_key(r)
 +        if not self.key:
@@ -1278,7 +1285,6 @@ index 0000000..91ffeff
 +                return
 +            cars = self.eligible(self.key, line)
 +        names = [name for name in self.styles if name not in r.names.values()]
-+        count = limit-len(r.participants)
 +        if not cars or len(names) < count or len(r.free)+1 < count or not src.user:
 +            r.log('PartyDeck rivals: insufficient eligible cars, profiles or slots')
 +            return
@@ -1286,17 +1292,25 @@ index 0000000..91ffeff
 +        r.bots_add(src, plan, objects(r, src))
 +        self.drivers = [Driver(b, k, line, self.pace, self.styles[plan[k][0]], self.poses,
 +                               len(r.participants)) for k, b in enumerate(r.bots)]
-+        r.log(f'PartyDeck rivals: track {self.key[1]}, {len(self.drivers)} offline profiles, class {line.cls}')
++        r.log(f'PartyDeck rivals: track {self.key[1]}, {len(self.drivers)} offline profiles, class {line.cls}, '
++              f'{len(r.participants)} racing humans, {len(r.peers)-len(r.participants)} reserved')
 +
-+    def observe(self, p, elapsed, pos, body):
-+        if p in self.traces and not p.finished:
-+            self.traces[p].observe(elapsed, pos, body)
++    def start(self, now):
++        self.go_at = now + LIGHTS_MS
++        self.last = None
++
++    def observe(self, p, now, pos, body):
++        if self.go_at is not None and p in self.traces and not p.finished:
++            self.traces[p].observe(now-self.go_at, pos, body)
 +
 +    def score(self, r, p, msg, fields):
 +        if p.finished or p not in self.traces or fields[0][2]['b'] or fields[0][2]['a']:
 +            return
 +        trace = self.traces[p]
-+        if not trace.score(r.now()-r.event_start, msg, fields):
++        now = r.now()
++        if self.go_at is None or now < self.go_at:
++            return
++        if not trace.score(now-self.go_at, msg, fields):
 +            if msg == 45:
 +                r.log(f'PartyDeck rivals: incomplete line for peer {p.index}, {len(trace.points)} samples')
 +            return
@@ -1321,7 +1335,11 @@ index 0000000..91ffeff
 +
 +    def tick(self, r, wire):
 +        now = r.now()
-+        dt = max(0., min(.15, (now-(self.last or r.event_start))*.001))
++        if r.event_state != 'racing' or self.go_at is None or now <= self.go_at:
++            return
++        if self.last is None:
++            r.log(f'PartyDeck rivals: green after {(now-r.event_start)*.001:.2f} s for {len(self.drivers)} drivers')
++        dt = max(0., min(.15, (now-(self.last or self.go_at))*.001))
 +        self.last = now
 +        active = [d for d in self.drivers if not d.bot.finished]
 +        if not active or not dt:
@@ -1334,12 +1352,12 @@ index 0000000..91ffeff
 +                driver.base = next((p.rival_pose for p in r.participants if not p.is_bot
 +                                    and not p.finished and getattr(p, 'rival_pose', None)), None)
 +            body = driver.move(now, dt, cars, humans)
-+            scores = driver.scores((now-r.event_start)*.001)
++            scores = driver.scores((now-self.go_at)*.001)
 +            if driver.bot.finished:
 +                body = nerd.car_in_universe(body, r.HIDDEN_UNIVERSE)
 +            changes.append((driver.bot, body, scores))
 +        for to in r.peers.values():
-+            if not to.synced:
++            if not to.synced or to not in r.participants:
 +                continue
 +            reliable, movement = [], []
 +            for bot, body, scores in changes:
@@ -1605,7 +1623,7 @@ index 0000000..0b46ede
 +        f = (self.along(s)-self.dist[i])/max(.01,self.dist[j]-self.dist[i])
 +        return tuple(v+f*(w-v) for v,w in zip(a,b)), None
 diff --git a/server/relay.py b/server/relay.py
-index 058338f..88405d8 100644
+index 058338f..f00848e 100644
 --- a/server/relay.py
 +++ b/server/relay.py
 @@ -108,6 +108,13 @@ MAX_PLAYERS = 12             # FH2's session size (gameServerPlatform maxAllowed
@@ -1751,7 +1769,16 @@ index 058338f..88405d8 100644
                  self.event_reset('no console got to the starting grid')
                  return
              if len(rendered) == len(self.participants) or now >= self.event_due:
-@@ -743,18 +768,30 @@ class Relay:
+@@ -720,6 +745,8 @@ class Relay:
+             self.set_session_host(in_race=1, race_start_time=self.event_start)
+             self.event_state, self.event_due = 'racing', now + self.EVENT_MAX_RACE_MS
+             self.log(f'event {self.event_no}: in race')
++            if self.rivals and (self.rivals.drivers or self.rivals.traces):
++                self.rival_call('start', now)
+             if self.rt:
+                 self.rt.in_event()
+         if self.tag and self.event_state in ('grid', 'starting', 'racing'):
+@@ -743,18 +770,30 @@ class Relay:
  
      # ---- Drivatars (drivatars.py) ---------------------------------------------------------------------------------
  
@@ -1767,7 +1794,8 @@ index 058338f..88405d8 100644
 +
 +    def bots_add(self, src, plan=None, entries=None):
          """The Drivatars for the event `src` (the leader) starts: copies of its player objects under free peer
-         indexes, with the Drivatars' names, sent to every console (`src` too: it sees them like other players)."""
+-        indexes, with the Drivatars' names, sent to every console (`src` too: it sees them like other players)."""
++        indexes. PartyDeck's private plan goes only to consoles that joined this race."""
          self.bots_remove('a new event')
 -        want = drivatars.wanted(os.path.dirname(os.path.abspath(__file__)))
 +        want = len(plan) if plan else drivatars.wanted(os.path.dirname(os.path.abspath(__file__)))
@@ -1786,7 +1814,7 @@ index 058338f..88405d8 100644
          taken = set(self.names.values())
          pool = [x for x in self.drivatar_names if x not in taken]
          model = cls = None                   # the leader's car and its class: the Drivatars get cars of that class
-@@ -766,25 +803,30 @@ class Relay:
+@@ -766,30 +805,36 @@ class Relay:
          cars = drivatars.pick_cars(self.drivatar_cars, model, n, cls) if model else [0] * n
          random.shuffle(pool)
          for k in range(n):
@@ -1819,9 +1847,17 @@ index 058338f..88405d8 100644
                  bot.kept += 1
 -            self.bots.append(bot)
          self.bot_source = src
++        owners = {b.index for b in self.bots}
          for p in self.peers.values():
-             if p.synced:
-@@ -831,6 +873,7 @@ class Relay:
+-            if p.synced:
++            if p.synced and (not plan or p in self.participants):
+                 self.send_all(p, [self.relayed(p, owner, m, o['router'], o['id'], o['payload'], o.get('type', 0), o['seq'])
+-                                  for owner, m, o in self.history if owner in {b.index for b in self.bots}])
++                                  for owner, m, o in self.history if owner in owners])
+         for bot in self.bots:                # in the session (as the server says of a console that has entered it)
+             self.set_console_var(bot, nerd.CONSOLE_SESSION_ENTRY_FINALISED, True)
+             self.set_console_var(bot, nerd.CONSOLE_READY, True)
+@@ -831,6 +876,7 @@ class Relay:
          bots, self.bots, self.bot_source = self.bots, [], None
          self.participants = [p for p in self.participants if not p.is_bot]
          for bot in bots:
@@ -1829,7 +1865,7 @@ index 058338f..88405d8 100644
              self.drop(bot, f'Drivatar removed: {why}')
  
      # ---- tag modes (King, Infection) ----------------------------------------------------------------------------
-@@ -984,8 +1027,10 @@ class Relay:
+@@ -984,8 +1030,10 @@ class Relay:
  
      def traffic_loop(self):
          while True:
@@ -1841,7 +1877,19 @@ index 058338f..88405d8 100644
                  try:
                      self.traffic.tick()
                  except Exception as e:
-@@ -1175,6 +1220,8 @@ class Relay:
+@@ -1161,7 +1209,11 @@ class Relay:
+                                             roadtrip.synced_vars(State=roadtrip.INITIALISING), type=roadtrip.SYNCED_TYPE))
+         if self.weather is not None:
+             world.append(self.server_object(peer, 7, nerd.WEATHER_ROUTER, 0, nerd.weather_vars(self.weather)))
++        # A late connection is outside the already selected private field.
++        skipped = {b.index for b in self.bots} if self.rivals and peer not in self.participants else set()
+         for owner, msg, o in self.history:
++            if owner in skipped:
++                continue
+             world.append(self.relayed(peer, owner, msg, o['router'], o['id'], o['payload'], o.get('type', 0), o['seq']))
+         self.send_all(peer, world)
+         self.show_leader(peer)
+@@ -1175,6 +1227,8 @@ class Relay:
              return h
          if not h['b']:                       # the owner's own car
              return dict(h, b=1, peer=owner.index)
@@ -1850,7 +1898,7 @@ index 058338f..88405d8 100644
          if h['peer'] == to.index:            # the receiver's own car
              return dict(h, b=0)
          if not any(p.index == h['peer'] for p in self.peers.values()):
-@@ -1255,6 +1302,9 @@ class Relay:
+@@ -1255,6 +1309,9 @@ class Relay:
                  notes.append(f'{name} reason {resp["reason"]}')
                  if resp['reason'] == 6 and not peer.synced:
                      peer.synced, peer.synced_at = True, time.monotonic()
@@ -1860,7 +1908,7 @@ index 058338f..88405d8 100644
                      notes.append(f'synced; sent the world ({self.on_synced(peer)} objects)')
              elif msg == 2:
                  notes.append(name)
-@@ -1330,11 +1380,15 @@ class Relay:
+@@ -1330,11 +1387,15 @@ class Relay:
                  peer.cars += 1
                  if not h['a'] and not h['b']:
                      peer.car_id = h['id']
@@ -1870,14 +1918,14 @@ index 058338f..88405d8 100644
                      pos = tuple(traffic.f32(body.val >> (32 * i)) for i in range(3))
                      if all(math.isfinite(x) and abs(x) < 1e6 for x in pos):
                          peer.pos = pos
-+                        if self.rivals and peer.hidden_at is None:
++                        if self.rivals and peer.hidden_at is None and (not self.bots or peer in self.participants):
 +                            self.rival_call('pose', peer, body.val)
 +                        if self.rivals and self.event_state == 'racing':
-+                            self.rival_call('observe', peer, self.now()-self.event_start, pos, body)
++                            self.rival_call('observe', peer, self.now(), pos, body)
                  notes.append(name)
              elif msg == 21:
                  # MsgCarCollision: the car's handle, then 192 bits (all 1251 captured 2026-11-04 are followed by a
-@@ -1369,6 +1423,8 @@ class Relay:
+@@ -1369,6 +1430,8 @@ class Relay:
                      peer.last_fields[msg] = (fields, time.monotonic())
                      (unseq if msg in FORWARD_UNSEQUENCED else seqd).append(('fields', msg, fields))
                      notes.append(name)
@@ -1886,7 +1934,7 @@ index 058338f..88405d8 100644
                      if msg == nerd.MSG_SCORE_KEYFRAME:
                          notes.append(self.on_final_score(peer))
                  elif msg in (nerd.FULL_WEATHER, nerd.ATMOSPHERE, nerd.PRECIPITATION):
-@@ -1524,6 +1580,11 @@ class TrafficHost:
+@@ -1524,6 +1587,11 @@ class TrafficHost:
          """Event participants have their own traffic (1), apart from free roam's (0)."""
          return 1 if self.r.event_state and p in self.r.participants else 0
  
@@ -1898,7 +1946,7 @@ index 058338f..88405d8 100644
      def car_pos(self, p):
          return p.pos
  
-@@ -1562,6 +1623,8 @@ class Hub:
+@@ -1562,6 +1630,8 @@ class Hub:
          self.where = {}                              # address -> kind
          self.garages = {}                            # player id (text) -> cars per class (FH2C!, for the Road Trip)
          self.garage_at = {}                          # player id (text) -> when it was sent (monotonic)
@@ -1907,7 +1955,7 @@ index 058338f..88405d8 100644
          for w in worlds.values():
              w.garages, w.hub = self.garages, self
  
-@@ -1616,6 +1679,20 @@ class Hub:
+@@ -1616,6 +1686,20 @@ class Hub:
                  self.garages[xuid] = counts
                  trip.log(f'garage of player {xuid}: cars per class D..X {counts}')
  
@@ -1928,7 +1976,7 @@ index 058338f..88405d8 100644
      def run(self):
          while True:
              try:
-@@ -1632,6 +1709,48 @@ class Hub:
+@@ -1632,6 +1716,48 @@ class Hub:
                  except OSError:
                      pass
                  continue
@@ -1977,7 +2025,7 @@ index 058338f..88405d8 100644
              if data.startswith(b'FH2O?'):    # Horizon Connect's server list asks whether this server is up
                  info = {}
                  for kind, w in self.worlds.items():
-@@ -1659,17 +1778,44 @@ class Hub:
+@@ -1659,17 +1785,44 @@ class Hub:
              self.route(data, addr).datagram(data, addr)
  
  
