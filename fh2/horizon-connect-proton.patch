@@ -823,10 +823,10 @@ index 2f636b0..69f14c6 100644
  print(f'fh2srv listening on {args.host}:{args.port}, ' + (f'captures in {args.out}' if args.captures else 'no captures'), flush=True)
 diff --git a/server/pd_rivals.py b/server/pd_rivals.py
 new file mode 100644
-index 0000000..d632571
+index 0000000..d14cee4
 --- /dev/null
 +++ b/server/pd_rivals.py
-@@ -0,0 +1,543 @@
+@@ -0,0 +1,557 @@
 +"""Experimental PartyDeck private races (GPL-3.0).
 +
 +Use the game's offline UserInfo profiles and stock vehicles. The server has
@@ -853,8 +853,8 @@ index 0000000..d632571
 +MAX_FRAMES = 18000
 +MAX_LINES = 6
 +# FH2 begins the visible 3-2-1 when the private relay enters "in race".
-+# The earlier grid/start handshake is shared with the human consoles.
-+LIGHTS_MS = 3000
++# Leave another half second for the transition to GO on Azimuth.
++LIGHTS_MS = 3500
 +
 +
 +def catalog(path):
@@ -1103,16 +1103,18 @@ index 0000000..d632571
 +
 +
 +class Driver:
-+    def __init__(self, bot, slot, line, pace, style, poses, humans):
++    def __init__(self, bot, number, line, pace, style, poses):
 +        self.bot, self.line = bot, line
 +        self.temper = style[1]
-+        self.factor = pace * style[0] * (1 + .012*(slot % 3 - 1))
++        self.factor = pace * style[0] * (1 + .012*(number % 3 - 1))
 +        self.poses, self.base, self.heading = poses, None, None
 +        self.laps, self.progress_at = 0, 0.
-+        self.s, self.v = -6.5*((slot+humans)//2), 0.
-+        self.target = self.lane = (-1 if (slot+humans)%2 else 1) * 1.35
 +        self.next_score, self.last_lap, self.best = 0, 0., math.inf
-+        self.slot = getattr(line,'grid',{}).get(slot+humans)
++
++    def place(self, slot):
++        self.s, self.v = -6.5*(slot//2), 0.
++        self.target = self.lane = (-1 if slot%2 else 1) * 1.35
++        self.slot = getattr(self.line,'grid',{}).get(slot)
 +        if self.slot:
 +            self.s, self.lane, _ = self.slot
 +            self.target = self.lane
@@ -1206,7 +1208,8 @@ index 0000000..d632571
 +
 +
 +class Rivals:
-+    def __init__(self, level, db, profiles):
++    def __init__(self, level, db, profiles, grid_mode='random'):
++        self.grid_mode = 'last' if grid_mode == 'last' else 'random'
 +        self.pace, self.cars, self.styles = PACE[level], catalog(db), profile_styles(profiles)
 +        self.db, self.poses = db, CarPoses()
 +        self.lines = OrderedDict()
@@ -1290,10 +1293,21 @@ index 0000000..d632571
 +            return
 +        plan = [(name, cars[k % len(cars)]) for k, name in enumerate(random.sample(names, count))]
 +        r.bots_add(src, plan, objects(r, src))
-+        self.drivers = [Driver(b, k, line, self.pace, self.styles[plan[k][0]], self.poses,
-+                               len(r.participants)) for k, b in enumerate(r.bots)]
++        self.drivers = [Driver(b, k, line, self.pace, self.styles[plan[k][0]], self.poses)
++                        for k, b in enumerate(r.bots)]
 +        r.log(f'PartyDeck rivals: track {self.key[1]}, {len(self.drivers)} offline profiles, class {line.cls}, '
 +              f'{len(r.participants)} racing humans, {len(r.peers)-len(r.participants)} reserved')
++
++    def place_grid(self, cars, host):
++        # Decide once after loading. Both clients get this order, with
++        # different local/remote handles. Session and scoring IDs stay put.
++        if self.grid_mode == 'last':
++            cars.sort(key=lambda p: (not p.is_bot, p.user == host))
++        else:
++            random.shuffle(cars)
++        slots = {p: i for i, p in enumerate(cars)}
++        for driver in self.drivers:
++            driver.place(slots[driver.bot])
 +
 +    def start(self, now):
 +        self.go_at = now + LIGHTS_MS
@@ -1623,7 +1637,7 @@ index 0000000..0b46ede
 +        f = (self.along(s)-self.dist[i])/max(.01,self.dist[j]-self.dist[i])
 +        return tuple(v+f*(w-v) for v,w in zip(a,b)), None
 diff --git a/server/relay.py b/server/relay.py
-index 058338f..f00848e 100644
+index 058338f..f21dd15 100644
 --- a/server/relay.py
 +++ b/server/relay.py
 @@ -108,6 +108,13 @@ MAX_PLAYERS = 12             # FH2's session size (gameServerPlatform maxAllowed
@@ -1744,7 +1758,7 @@ index 058338f..f00848e 100644
              self.log(f'event {self.event_no}: participants '
                    f'{", ".join(self.who(p) for p in self.participants)}')
          elif self.event_state == 'loading':
-@@ -675,13 +700,13 @@ class Relay:
+@@ -675,13 +700,19 @@ class Relay:
                  self.log(f'event {self.event_no}: not loaded after '
                        f'{(now - self.event_loading_at) / 1000:.0f} s, taken out of the event: '
                        f'{", ".join(self.who(p) for p in late)}')
@@ -1754,13 +1768,19 @@ index 058338f..f00848e 100644
                      return
              if len(loaded) == len(self.participants):
                  cars = [p for p in loaded if p.car_id is not None]
++                if self.rivals and self.rivals.drivers:
++                    hub = getattr(self, 'hub', None)
++                    host = hub.worlds['freeroam'].leader_xuid if hub else self.leader_xuid
++                    self.rival_call('place_grid', cars, host)
++                    if not self.bots:
++                        cars = [p for p in loaded if not p.is_bot and p.car_id is not None]
                  for to in self.participants:
 -                    grid = [dict(a=0, b=0, id=p.car_id) if p is to else dict(a=0, b=1, id=p.car_id, peer=p.index) for p in cars]
 +                    grid = [dict(a=0, b=0, id=p.car_id) if p is to else dict(a=0, b=1, id=p.car_id, peer=wire_index(to, p.index)) for p in cars]
                      self.send_all(to, [nerd.starting_grid(grid)])
                      to.console_vars.pop(nerd.CONSOLE_RENDER_READY, None)   # from here: ready in the race scene
                  for bot in self.bots:                # a Drivatar is in the race scene at once
-@@ -695,7 +720,7 @@ class Relay:
+@@ -695,7 +726,7 @@ class Relay:
              # With the grid each console switches to the race route; it says RenderReady when the race scene is
              # up (the starting grid screen). Then the start time goes out, a few seconds ahead.
              rendered = [p for p in self.participants if p.console_vars.get(nerd.CONSOLE_RENDER_READY)]
@@ -1769,7 +1789,7 @@ index 058338f..f00848e 100644
                  self.event_reset('no console got to the starting grid')
                  return
              if len(rendered) == len(self.participants) or now >= self.event_due:
-@@ -720,6 +745,8 @@ class Relay:
+@@ -720,6 +751,8 @@ class Relay:
              self.set_session_host(in_race=1, race_start_time=self.event_start)
              self.event_state, self.event_due = 'racing', now + self.EVENT_MAX_RACE_MS
              self.log(f'event {self.event_no}: in race')
@@ -1778,7 +1798,7 @@ index 058338f..f00848e 100644
              if self.rt:
                  self.rt.in_event()
          if self.tag and self.event_state in ('grid', 'starting', 'racing'):
-@@ -743,18 +770,30 @@ class Relay:
+@@ -743,18 +776,30 @@ class Relay:
  
      # ---- Drivatars (drivatars.py) ---------------------------------------------------------------------------------
  
@@ -1814,7 +1834,7 @@ index 058338f..f00848e 100644
          taken = set(self.names.values())
          pool = [x for x in self.drivatar_names if x not in taken]
          model = cls = None                   # the leader's car and its class: the Drivatars get cars of that class
-@@ -766,30 +805,36 @@ class Relay:
+@@ -766,30 +811,36 @@ class Relay:
          cars = drivatars.pick_cars(self.drivatar_cars, model, n, cls) if model else [0] * n
          random.shuffle(pool)
          for k in range(n):
@@ -1857,7 +1877,7 @@ index 058338f..f00848e 100644
          for bot in self.bots:                # in the session (as the server says of a console that has entered it)
              self.set_console_var(bot, nerd.CONSOLE_SESSION_ENTRY_FINALISED, True)
              self.set_console_var(bot, nerd.CONSOLE_READY, True)
-@@ -831,6 +876,7 @@ class Relay:
+@@ -831,6 +882,7 @@ class Relay:
          bots, self.bots, self.bot_source = self.bots, [], None
          self.participants = [p for p in self.participants if not p.is_bot]
          for bot in bots:
@@ -1865,7 +1885,7 @@ index 058338f..f00848e 100644
              self.drop(bot, f'Drivatar removed: {why}')
  
      # ---- tag modes (King, Infection) ----------------------------------------------------------------------------
-@@ -984,8 +1030,10 @@ class Relay:
+@@ -984,8 +1036,10 @@ class Relay:
  
      def traffic_loop(self):
          while True:
@@ -1877,7 +1897,7 @@ index 058338f..f00848e 100644
                  try:
                      self.traffic.tick()
                  except Exception as e:
-@@ -1161,7 +1209,11 @@ class Relay:
+@@ -1161,7 +1215,11 @@ class Relay:
                                              roadtrip.synced_vars(State=roadtrip.INITIALISING), type=roadtrip.SYNCED_TYPE))
          if self.weather is not None:
              world.append(self.server_object(peer, 7, nerd.WEATHER_ROUTER, 0, nerd.weather_vars(self.weather)))
@@ -1889,7 +1909,7 @@ index 058338f..f00848e 100644
              world.append(self.relayed(peer, owner, msg, o['router'], o['id'], o['payload'], o.get('type', 0), o['seq']))
          self.send_all(peer, world)
          self.show_leader(peer)
-@@ -1175,6 +1227,8 @@ class Relay:
+@@ -1175,6 +1233,8 @@ class Relay:
              return h
          if not h['b']:                       # the owner's own car
              return dict(h, b=1, peer=owner.index)
@@ -1898,7 +1918,7 @@ index 058338f..f00848e 100644
          if h['peer'] == to.index:            # the receiver's own car
              return dict(h, b=0)
          if not any(p.index == h['peer'] for p in self.peers.values()):
-@@ -1255,6 +1309,9 @@ class Relay:
+@@ -1255,6 +1315,9 @@ class Relay:
                  notes.append(f'{name} reason {resp["reason"]}')
                  if resp['reason'] == 6 and not peer.synced:
                      peer.synced, peer.synced_at = True, time.monotonic()
@@ -1908,7 +1928,7 @@ index 058338f..f00848e 100644
                      notes.append(f'synced; sent the world ({self.on_synced(peer)} objects)')
              elif msg == 2:
                  notes.append(name)
-@@ -1330,11 +1387,15 @@ class Relay:
+@@ -1330,11 +1393,15 @@ class Relay:
                  peer.cars += 1
                  if not h['a'] and not h['b']:
                      peer.car_id = h['id']
@@ -1925,7 +1945,7 @@ index 058338f..f00848e 100644
                  notes.append(name)
              elif msg == 21:
                  # MsgCarCollision: the car's handle, then 192 bits (all 1251 captured 2026-11-04 are followed by a
-@@ -1369,6 +1430,8 @@ class Relay:
+@@ -1369,6 +1436,8 @@ class Relay:
                      peer.last_fields[msg] = (fields, time.monotonic())
                      (unseq if msg in FORWARD_UNSEQUENCED else seqd).append(('fields', msg, fields))
                      notes.append(name)
@@ -1934,7 +1954,7 @@ index 058338f..f00848e 100644
                      if msg == nerd.MSG_SCORE_KEYFRAME:
                          notes.append(self.on_final_score(peer))
                  elif msg in (nerd.FULL_WEATHER, nerd.ATMOSPHERE, nerd.PRECIPITATION):
-@@ -1524,6 +1587,11 @@ class TrafficHost:
+@@ -1524,6 +1593,11 @@ class TrafficHost:
          """Event participants have their own traffic (1), apart from free roam's (0)."""
          return 1 if self.r.event_state and p in self.r.participants else 0
  
@@ -1946,7 +1966,7 @@ index 058338f..f00848e 100644
      def car_pos(self, p):
          return p.pos
  
-@@ -1562,6 +1630,8 @@ class Hub:
+@@ -1562,6 +1636,8 @@ class Hub:
          self.where = {}                              # address -> kind
          self.garages = {}                            # player id (text) -> cars per class (FH2C!, for the Road Trip)
          self.garage_at = {}                          # player id (text) -> when it was sent (monotonic)
@@ -1955,7 +1975,7 @@ index 058338f..f00848e 100644
          for w in worlds.values():
              w.garages, w.hub = self.garages, self
  
-@@ -1616,6 +1686,20 @@ class Hub:
+@@ -1616,6 +1692,20 @@ class Hub:
                  self.garages[xuid] = counts
                  trip.log(f'garage of player {xuid}: cars per class D..X {counts}')
  
@@ -1976,7 +1996,7 @@ index 058338f..f00848e 100644
      def run(self):
          while True:
              try:
-@@ -1632,6 +1716,48 @@ class Hub:
+@@ -1632,6 +1722,48 @@ class Hub:
                  except OSError:
                      pass
                  continue
@@ -2025,7 +2045,7 @@ index 058338f..f00848e 100644
              if data.startswith(b'FH2O?'):    # Horizon Connect's server list asks whether this server is up
                  info = {}
                  for kind, w in self.worlds.items():
-@@ -1659,17 +1785,44 @@ class Hub:
+@@ -1659,17 +1791,45 @@ class Hub:
              self.route(data, addr).datagram(data, addr)
  
  
@@ -2033,7 +2053,7 @@ index 058338f..f00848e 100644
 +    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'partydeck-rivals.txt')
 +    try:
 +        with open(path, encoding='ascii') as f:
-+            level = f.read(32).strip()
++            level, _, grid_mode = f.read(48).strip().partition(' ')
 +    except (OSError, UnicodeError):
 +        return
 +    if not level or level == 'off':
@@ -2043,10 +2063,11 @@ index 058338f..f00848e 100644
 +        if not profiles or not gamedb:
 +            worlds[0].log('PartyDeck rivals: missing solo cache or game database, humans only')
 +            return
-+        handlers = [Rivals(level, gamedb, profiles) for w in worlds]
++        handlers = [Rivals(level, gamedb, profiles, grid_mode) for w in worlds]
 +        for w, handler in zip(worlds, handlers):
 +            w.rivals = handler
-+            w.log(f'PartyDeck rivals: {level}, {len(handler.styles)} profiles, {len(handler.cars)} stock cars')
++            w.log(f'PartyDeck rivals: {level}, {len(handler.styles)} profiles, {len(handler.cars)} stock cars, '
++                  f'grid {handler.grid_mode}')
 +    except Exception as e:
 +        worlds[0].log(f'PartyDeck rivals unavailable ({type(e).__name__}: {e})')
 +

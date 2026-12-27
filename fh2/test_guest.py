@@ -580,9 +580,11 @@ def race_rivals():
                 control.write_text(setting)
                 relay.private_rivals((w,), db, profiles)
                 assert w.rivals is None
-            control.write_text('expert')
-            relay.private_rivals((w,), db, profiles)
-            assert w.rivals.pace == ai.PACE['expert']
+            for setting, mode in [('expert', 'random'), ('expert last', 'last'),
+                                  ('expert unknown', 'random'), ('expert random', 'random')]:
+                control.write_text(setting)
+                relay.private_rivals((w,), db, profiles)
+                assert w.rivals.pace == ai.PACE['expert'] and w.rivals.grid_mode == mode
     assert w.rivals.styles['P1'][0] < w.rivals.styles['P9'][0]
     assert len(set(ai.PACE.values())) == 8
     sent = []
@@ -622,8 +624,34 @@ def race_rivals():
         racers = [p for p in w.participants if not p.is_bot]
         for p in racers:
             p.console_vars[nerd.CONSOLE_HAS_LOADED_CARS] = 1
-        w.event_tick()
+        start = len(sent)
+        expected = list(w.participants)
+        shuffled = bool(w.bots) and w.rivals.grid_mode == 'random'
+        if shuffled:
+            expected = expected[4:] + expected[:4]
+        elif w.bots:
+            expected = w.bots + list(reversed(racers))
+        def rotate(cars):
+            cars[:] = cars[4:] + cars[:4]
+        with patch.object(ai.random, 'shuffle', side_effect=rotate) as shuffle:
+            w.event_tick()
+            assert shuffle.call_count == int(shuffled)
         assert w.event_state == 'grid'
+        # Decode the physical grid on each console, including the remote
+        # slot that maps to a different handle for each human.
+        grids = [(p,m) for p,m,_ in sent[start:] if m.val&127 == nerd.MSG_STARTING_GRID]
+        assert [p for p,_ in grids] == racers
+        for p,m in grids:
+            reader = nerd.BitReader(m.buf,7)
+            nerd.read_handle(reader,2)
+            handles = [nerd.read_handle(reader,7) for _ in range(reader.bits(4))]
+            order = [p.index if not h['b'] else 12 if h['peer']==p.index else h['peer'] for h in handles]
+            assert order == [a.index for a in expected]
+        for d in w.rivals.drivers:
+            slot = expected.index(d.bot)
+            assert d.slot == getattr(d.line,'grid',{}).get(slot)
+            assert d.s == (d.slot[0] if d.slot else -6.5*(slot//2))
+            assert d.lane == (d.slot[1] if d.slot else (-1 if slot%2 else 1)*1.35)
         for p in racers:
             p.console_vars[nerd.CONSOLE_RENDER_READY] = 1
         w.event_tick()
@@ -632,7 +660,7 @@ def race_rivals():
         clock = w.event_start
         w.event_tick()
         assert w.event_state == 'racing'
-        assert w.rivals.go_at == clock + 3000
+        assert w.rivals.go_at == clock + 3500
         assert w.rivals.last is None
 
     def lights():
@@ -640,7 +668,7 @@ def race_rivals():
         before = [(d.s, d.lane, d.v, d.next_score) for d in w.rivals.drivers]
         assert before
         n = len(sent)
-        for ms in (0, 1000, 2000, 2999, 3000):
+        for ms in (0, 1000, 2000, 3000, 3499, 3500):
             clock = w.event_start + ms
             w.rivals.tick(w, relay.wire_index)
             assert w.rivals.last is None and len(sent)==n
@@ -752,6 +780,7 @@ def race_rivals():
         assert w.event_state=='loading' and w.participants == [p1]+w.bots
         assert len(w.bots)==10 and {b.index for b in w.bots}==set(range(3,13))
         assert not any(k[0]>=3 for k in p2.out_seq)
+        w.rivals.grid_mode = 'last'
         grid()
         assert not p2.ready and not p2.console_vars
         grids = [(p,m) for p,m,_ in sent if m.val&127==nerd.MSG_STARTING_GRID]
@@ -759,8 +788,8 @@ def race_rivals():
         reader=nerd.BitReader(grids[0][1].buf,7)
         nerd.read_handle(reader,2)
         assert reader.bits(4)==11
-        assert not nerd.read_handle(reader,7)['b']
         assert {nerd.read_handle(reader,7)['peer'] for _ in range(10)} == set(range(1,12))-{p2.index}
+        assert not nerd.read_handle(reader,7)['b']
         lights()
         for i in range(1,501):
             clock = w.rivals.go_at+i*50
@@ -810,12 +839,12 @@ def race_rivals():
         w.lobby_log[6,0].append(nerd.BitWriter().bits(bits,n))
         countdown()
         assert len(w.bots)==10
-        racer = w.rivals.drivers[0]
+        grid()
+        racer = w.rivals.drivers[2]
         assert math.dist(racer.position(racer.s,racer.lane)[0],(-15,5,30)) < .001
         assert racer.line.location(5,0)[0][0]>0
         assert math.dist(racer.line.location(0,0)[0],(0,5,32)) < 1.
         assert math.dist(racer.line.location(-.01,0)[0],racer.line.location(.01,0)[0]) < .03
-        grid()
         for i in range(1,651):
             clock=w.rivals.go_at+i*100
             w.rivals.tick(w, relay.wire_index)
@@ -881,7 +910,7 @@ def race_rivals():
         assert reader.bits(4)==12
         handles=[nerd.read_handle(reader,7) for _ in range(12)]
         assert sorted(h['peer'] for h in handles if h['b'])==list(range(1,12))
-        assert not handles[p.index-1]['b']
+        assert not handles[-p.index]['b']
     sent.clear()
     # No human movement packets during the rematch.
     lights()

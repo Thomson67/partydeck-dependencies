@@ -135,10 +135,17 @@ In pd11 one human can race while others keep driving in Free Roam.
 Every connected console keeps a session slot. With two connected humans
 the relay can add ten rivals whether one or both enter. With only one
 connected human it can add eleven. Only race entrants receive rival
-objects, movement and scores. The relay holds AI movement and scoring
-for three seconds after entering the racing state to match the visible
-countdown. The fallback recording uses the same clock. The hold is an
-estimate and needs a visual check against GO on Azimuth.
+objects, movement and scores.
+
+In pd12 the private host can specify a grid mode after the difficulty in
+`partydeck-rivals.txt`, for example `expert last`. The default `random`
+shuffles all entrants once per race. In `last` mode all humans start
+behind the AI, with the host at the back when racing. The relay assigns
+the matching route markers to the AI after loading. Both consoles share
+the same physical order. Human-only grids keep their original order.
+AI movement and scoring wait 3.5 seconds after the relay enters the racing
+state, 0.5 seconds longer than in pd11. The fallback recording uses the
+same clock. This is an estimate that needs a visual check against GO.
 
 Lobby fields, velocity, spin and scoring reference FH2MP (Charelene and contributors,
 GPL-3.0, https://github.com/Charelene/FH2MP, native/internal/gameopts,
