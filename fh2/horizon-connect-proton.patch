@@ -823,15 +823,15 @@ index 2f636b0..69f14c6 100644
  print(f'fh2srv listening on {args.host}:{args.port}, ' + (f'captures in {args.out}' if args.captures else 'no captures'), flush=True)
 diff --git a/server/pd_rivals.py b/server/pd_rivals.py
 new file mode 100644
-index 0000000..31602fe
+index 0000000..91ffeff
 --- /dev/null
 +++ b/server/pd_rivals.py
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,525 @@
 +"""Experimental PartyDeck private races (GPL-3.0).
 +
 +Use the game's offline UserInfo profiles and stock vehicles. The server has
-+no track physics or solo AI runtime. Learn a clean line from a finish, then
-+drive it independently. Lines only live in this relay, never on disk.
++no solo AI runtime. Follow the local OWT line when available. A clean
++human finish remains a fallback on tracks without a usable route.
 +"""
 +from collections import OrderedDict, defaultdict
 +from contextlib import closing
@@ -845,6 +845,7 @@ index 0000000..31602fe
 +import gameopts
 +import nerd
 +import roadtrip
++import pd_routes
 +
 +PACE = dict(novice=.70, easy=.78, average=.86, above_average=.92,
 +            highly_skilled=.97, expert=1.02, pro=1.07, unbeatable=1.12)
@@ -1061,14 +1062,66 @@ index 0000000..31602fe
 +        return (x-dz*scale, y, z+dx*scale), (a if f < .5 else b)[3]
 +
 +
++class CarPoses:
++    """Preserve the game's opaque orientation fields by heading. No positions
++    or trajectories are stored. Use only a current race car for session bits."""
++    MASK = ((1 << (344-192))-1) << 192
++
++    def __init__(self):
++        self.by_heading = {}
++        self.nearest = {}
++
++    @staticmethod
++    def heading(x, z):
++        return round(math.atan2(x, z)*36/math.pi) % 72
++
++    def observe(self, val):
++        x, _, z = struct.unpack('<hhh', ((val >> 96) & ((1<<48)-1)).to_bytes(6, 'little'))
++        if 1600 < math.hypot(x,z) < 22000:
++            h = self.heading(x,z)
++            if h not in self.by_heading:
++                self.nearest.clear()
++            self.by_heading[h] = val & self.MASK
++
++    def packet(self, base, tangent, speed, yaw_rate, throttle, brake):
++        x, y, z = tangent
++        h = self.heading(x, z)
++        if self.by_heading:
++            if h not in self.nearest:
++                self.nearest[h] = min(self.by_heading, key=lambda a: abs((a-h+36)%72-36))
++            base = (base & ~self.MASK) | self.by_heading[self.nearest[h]]
++        # FH2MP velocity and spin, signed int16, 200 m/s and 10 rad/s.
++        v = 32767*speed/(200*max(.001, math.hypot(x,y,z)))
++        spin = round(32767*max(-1.,min(1., yaw_rate/10)))
++        bits = int.from_bytes(struct.pack('<6h',round(x*v),round(y*v),round(z*v),0,spin,0), 'little')
++        base &= ((1<<STAMP)-1) ^ ((1<<192)-1) ^ (65535<<344) ^ (15<<408)
++        return (bits | (base>>96) | (throttle<<248) | (brake<<256)
++                | (min(6, 1+int(speed/13))<<312))
++
++
 +class Driver:
-+    def __init__(self, bot, slot, line, pace, style):
++    def __init__(self, bot, slot, line, pace, style, poses, humans):
 +        self.bot, self.line = bot, line
 +        self.temper = style[1]
 +        self.factor = pace * style[0] * (1 + .012*(slot % 3 - 1))
-+        self.s, self.v = -6.5*(1+slot//2), 0.
-+        self.target = self.lane = (-1 if slot%2 else 1) * 1.35
++        self.poses, self.base, self.heading = poses, None, None
++        self.laps, self.progress_at = 0, 0.
++        self.s, self.v = -6.5*((slot+humans)//2), 0.
++        self.target = self.lane = (-1 if (slot+humans)%2 else 1) * 1.35
 +        self.next_score, self.last_lap, self.best = 0, 0., math.inf
++        self.slot = getattr(line,'grid',{}).get(slot+humans)
++        if self.slot:
++            self.s, self.lane, _ = self.slot
++            self.target = self.lane
++
++    def position(self, s, lane):
++        pos, pose = self.line.location(s,lane)
++        if self.slot:
++            start, _, shift = self.slot
++            f = min(1.,max(0.,(s-start)/45.))
++            blend = 1.-f*f*(3.-2.*f)
++            pos = tuple(v+blend*d for v,d in zip(pos,shift))
++        return pos, pose
 +
 +    def move(self, ms, dt, traffic, humans):
 +        line = self.line
@@ -1084,19 +1137,47 @@ index 0000000..31602fe
 +                lane = -lane
 +            else:
 +                speed *= max(.1, min(gaps)/(8+self.v*.3))
-+        forecast = line.location(self.s + 5. + .2*self.v, lane)[0]
++        forecast = self.position(self.s + 5. + .2*self.v, lane)[0]
 +        if any(math.dist(forecast, p)<3 for p in humans):
 +            lane = -lane
 +            speed *= .78
 +        self.target = lane
 +        self.lane += max(-2*dt, min(2*dt, lane-self.lane))
++        prev = self.v
 +        self.v += max(-13*dt, min((7.5 + 2*self.temper)*self.factor*dt, speed-self.v))
 +        self.s = min(line.length, self.s+self.v*dt)
-+        xyz, pose = line.location(self.s, self.lane)
++        xyz, pose = self.position(self.s, self.lane)
++        if pose is None:
++            aim = self.position(self.s + 1., self.lane)[0]
++            rear = self.position(self.s - 1., self.lane)[0]
++            tangent = tuple(a-b for a,b in zip(aim,rear))
++            heading = math.atan2(tangent[0],tangent[2])
++            turn = 0 if self.heading is None else math.remainder(heading-self.heading, 2*math.pi)/dt
++            self.heading = heading
++            pose = self.poses.packet(self.base or 0, tangent, self.v, turn,
++                                     235 if self.v>prev else 0, 180 if self.v<prev else 0)
 +        val = int.from_bytes(struct.pack('<fff', *xyz), 'little') | (pose << 96)
 +        return nerd.BitWriter().bits(val | ((ms & 0xffffffff) << STAMP), nerd.CAR_BODY_BITS)
 +
++    def route_scores(self, elapsed):
++        out = []
++        if self.s >= 0 and elapsed >= self.progress_at:
++            self.progress_at = elapsed + .2
++            out.append((43, [('u',32,drivatars._f32_bits(self.s/self.line.length)),('u',1,0)]))
++        if self.s >= (self.laps+1)*self.line.lap:
++            self.laps += 1
++            lap = elapsed-self.last_lap
++            self.best, self.last_lap = min(self.best,lap),elapsed
++            times = [('blob',None,struct.pack('<d',t)) for t in (elapsed,self.best,lap)]
++            out.append((44, times+[('u',32,self.laps),('u',1,0),('u',1,0)]))
++            if self.laps == self.line.laps:
++                self.bot.finished = True
++                out.append((45,times+times[:2]+[('u',32,self.laps),('u',24,0),('u',3,0)]))
++        return out
++
 +    def scores(self, elapsed):
++        if isinstance(self.line, pd_routes.RouteLine):
++            return self.route_scores(elapsed)
 +        out = []
 +        while self.next_score < len(self.line.scores):
 +            s, msg, template, ref = self.line.scores[self.next_score]
@@ -1124,6 +1205,7 @@ index 0000000..31602fe
 +class Rivals:
 +    def __init__(self, level, db, profiles):
 +        self.pace, self.cars, self.styles = PACE[level], catalog(db), profile_styles(profiles)
++        self.db, self.poses = db, CarPoses()
 +        self.lines = OrderedDict()
 +        self.clear()
 +
@@ -1137,11 +1219,43 @@ index 0000000..31602fe
 +            cls = line.cls
 +        if cls != line.cls:
 +            return []
-+        divisions = self.cars.get(line.model, (0, 0, 0, set()))[3]
-+        cars = [c for c in self.cars.values() if c[1] == cls and lo <= round(1000*c[2]) <= (hi or 1100)
++        return self.candidates(line.model, cls, line.pi, lo, hi)
++
++    def candidates(self, model, cls, pi, lo, hi):
++        divisions = self.cars.get(model, (0, 0, 0, set()))[3]
++        cars = [c for c in self.cars.values() if c[1] == cls and lo <= int(1000*c[2]+.5) <= (hi or 1100)
 +                and (not divisions or c[3] & divisions)]
 +        random.shuffle(cars)
-+        return sorted(cars, key=lambda car: abs(line.pi-car[2]))
++        return sorted(cars, key=lambda car: abs(pi-car[2]))
++
++    def pose(self, peer, val):
++        peer.rival_pose = val
++        self.poses.observe(val)
++
++    def stock_line(self, r, src):
++        track, laps = self.key[1], self.key[3]
++        route, reverse, data, markers = pd_routes.route_file(self.db, track)
++        # Read the host's current selection, or the next known participant.
++        # A forced event class takes priority over a car still in free roam.
++        for p in sorted(r.participants, key=lambda p:p is not src):
++            values = player_values(r,p)
++            car = self.cars.get(values.get(103))
++            if not car:
++                continue
++            cls = self.key[-3]
++            if cls == 255:
++                cls = values.get(81, car[1])
++            pi = drivatars._f32(values[82]) if 82 in values else car[2]
++            if not 0 < pi <= 1.1:
++                pi = car[2]
++            cars = self.candidates(car[0], cls, pi, *self.key[-2:])
++            if cars:
++                line = pd_routes.RouteLine(data, reverse, laps, car[0], cls, cars[0][2], markers)
++                r.log(f'PartyDeck rivals: track {track} from Route{route}.owt, '
++                      f'{len(line.points)} points, {round(line.lap)} m x {laps}, '
++                      f'{len(line.grid)} grid slots, {len(cars)} eligible models')
++                return line, cars
++        raise ValueError('no eligible stock car for this class, PI and division')
 +
 +    def begin(self, r, limit):
 +        self.clear()
@@ -1151,13 +1265,18 @@ index 0000000..31602fe
 +        if not self.key:
 +            r.log('PartyDeck rivals: unsupported rules, humans only')
 +            return
-+        self.traces = {p: Recording() for p in r.participants}
-+        line = self.lines.get(self.key)
-+        if not line:
-+            r.log(f'PartyDeck rivals: learning track {self.key[1]} from a clean finish')
-+            return
 +        src = next((p for p in r.participants if p.index == r.leader), r.participants[0])
-+        cars = self.eligible(self.key, line)
++        try:
++            line, cars = self.stock_line(r, src)
++        except (OSError, sqlite3.Error, ValueError, struct.error) as error:
++            reason = type(error).__name__ if isinstance(error,OSError) else str(error)
++            r.log(f'PartyDeck rivals: track {self.key[1]} local route unavailable ({reason})')
++            self.traces = {p: Recording() for p in r.participants}
++            line = self.lines.get(self.key)
++            if not line:
++                r.log(f'PartyDeck rivals: learning track {self.key[1]} from a clean finish')
++                return
++            cars = self.eligible(self.key, line)
 +        names = [name for name in self.styles if name not in r.names.values()]
 +        count = limit-len(r.participants)
 +        if not cars or len(names) < count or len(r.free)+1 < count or not src.user:
@@ -1165,7 +1284,8 @@ index 0000000..31602fe
 +            return
 +        plan = [(name, cars[k % len(cars)]) for k, name in enumerate(random.sample(names, count))]
 +        r.bots_add(src, plan, objects(r, src))
-+        self.drivers = [Driver(b, k, line, self.pace, self.styles[plan[k][0]]) for k, b in enumerate(r.bots)]
++        self.drivers = [Driver(b, k, line, self.pace, self.styles[plan[k][0]], self.poses,
++                               len(r.participants)) for k, b in enumerate(r.bots)]
 +        r.log(f'PartyDeck rivals: track {self.key[1]}, {len(self.drivers)} offline profiles, class {line.cls}')
 +
 +    def observe(self, p, elapsed, pos, body):
@@ -1210,6 +1330,9 @@ index 0000000..31602fe
 +        humans = [p.pos for p in r.participants if not p.is_bot and not p.finished and p.pos]
 +        changes = []
 +        for driver in active:
++            if driver.base is None:
++                driver.base = next((p.rival_pose for p in r.participants if not p.is_bot
++                                    and not p.finished and getattr(p, 'rival_pose', None)), None)
 +            body = driver.move(now, dt, cars, humans)
 +            scores = driver.scores((now-r.event_start)*.001)
 +            if driver.bot.finished:
@@ -1223,14 +1346,266 @@ index 0000000..31602fe
 +                idx = wire(to, bot.index)
 +                movement.append(nerd.car_msg(bot.car_id, body, peer=idx))
 +                for msg, fields in scores:
-+                    h = dict(a=0, b=1, id=bot.car_id, peer=idx)
++                    h = dict(a=0, b=1, id=bot.player_id, peer=idx)
 +                    packet = nerd.write_fields(msg, [('h', 7, h)] + fields)
 +                    (movement if msg == 43 else reliable).append(packet)
 +            r.send_all(to, movement, sequenced=False)
 +            if reliable:
 +                r.send_all(to, reliable)
+diff --git a/server/pd_routes.py b/server/pd_routes.py
+new file mode 100644
+index 0000000..0b46ede
+--- /dev/null
++++ b/server/pd_routes.py
+@@ -0,0 +1,246 @@
++"""Private race geometry from an installed FH2 (GPL-3.0).
++Format reference: https://fh2mods.com/developers/docs/guide/10-file-formats
++No game data is bundled, transmitted as a file, or written to disk.
++"""
++import bisect
++from contextlib import closing
++import math
++import os
++import re
++import struct
++import xml.etree.ElementTree as ET
++
++import roadtrip
++
++MAX_BYTES = 4 * 1024 * 1024
++SEGMENT = struct.Struct('<4qIII4x')
++POINT = struct.Struct('<8f8h')
++
++
++def child(directory, name):
++    # Both Proton's virtual drive and a case-sensitive mount.
++    candidate = os.path.join(directory, name)
++    if os.path.exists(candidate):
++        return candidate
++    for entry in os.listdir(directory):
++        if entry.casefold() == name.casefold():
++            return os.path.join(directory, entry)
++    raise FileNotFoundError(name)
++
++
++def locators(root, world, route):
++    """NT transforms use row vectors. Rows three and four give heading and origin."""
++    try:
++        path = child(child(child(child(root, 'tracks'), world), 'trackroutes'), f'Route{route}.nt')
++        with open(path, 'rb') as f:
++            data = f.read(1024*1024+1)
++        if len(data)>1024*1024 or b'<!' in data:
++            return {}
++        markers = {}
++        for loc in ET.fromstring(data).findall('Locator'):
++            name, matrix = loc.find('Name'), loc.find('SceneTransform')
++            if name is None or matrix is None:
++                continue
++            key = name.get('value','').lower()
++            if key != 'finish_line' and not re.fullmatch('start_location_[0-9]{3}',key):
++                continue
++            pos, facing = (tuple(float(matrix.attrib[f'value._{row}{i}']) for i in (1,2,3))
++                           for row in (4,3))
++            if all(abs(x) < 1e6 for x in pos) and .9 < math.hypot(*facing) < 1.1:
++                markers[key] = (pos, facing)
++        return markers
++    except (OSError, KeyError, ValueError, LookupError, ET.ParseError):
++        return {}
++
++
++def route_file(db, track):
++    with closing(roadtrip._db(db)) as c:
++        row = c.execute('SELECT Route,MediaName,IsReverse FROM Tracks WHERE Id=?', (track,)).fetchone()
++    if not row:
++        raise ValueError('track missing from Tracks')
++    route, world, reverse = row
++    if not isinstance(route, int) or not 0 <= route <= 999999 or not isinstance(world, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', world):
++        raise ValueError('unsupported track mapping')
++    media = os.path.dirname(db)
++    if os.path.basename(media).lower() == 'stripped':
++        media = os.path.dirname(media)
++    name = f'Route{route}.owt'
++    for folder in dict.fromkeys((os.path.basename(media), 'media', 'mediapc')):
++        try:
++            root = child(os.path.dirname(media), folder)
++            path = child(child(child(child(root, 'openworld'), world), 'aitracks'), name)
++            with open(path, 'rb') as f:
++                return route, bool(reverse), f.read(MAX_BYTES + 1), locators(root,world,route)
++        except FileNotFoundError:
++            continue
++    raise ValueError(name + ' not found')
++
++
++def unpack(data):
++    if not 64 <= len(data) <= MAX_BYTES or data[:16] != data[-16:]:
++        raise ValueError('OWT envelope')
++    magic, version, _, size, a, b, ns, np, sentinel, pad = struct.unpack_from('<4sIIIQQIIiI', data)
++    if (magic, version, a, b, sentinel, pad) != (b'FTWO', 3, 0, 0, -1, 0):
++        raise ValueError('OWT layout')
++    if size != len(data)-32 or not 1 <= ns <= 8192 or np < 3 or size != 32 + 48*(ns+np):
++        raise ValueError('OWT size or counts')
++    segments = []
++    for i in range(ns):
++        start, x, y, z, count, n, flags = SEGMENT.unpack_from(data, 48+i*48)
++        links = (x, y, z)[:n]
++        if (n > 3 or not count or start < 0 or start+count > np
++                or any(not 0 <= k < ns for k in links) or len(set(links)) != n):
++            raise ValueError('OWT invalid segment')
++        segments.append((start, count, links, flags))
++    # Follow the main path, never string a fork and its alternate end to end.
++    seen, points = set(), []
++    index = total = 0
++    while index not in seen:
++        seen.add(index)
++        start, count, links, _ = segments[index]
++        total += count
++        if total > np+ns:
++            raise ValueError('OWT overlapping segments')
++        for k in range(start, start+count):
++            p = POINT.unpack_from(data, 48*(1+ns+k))
++            center, side = p[:3], p[4:7]
++            width = math.hypot(*side)
++            if not all(abs(v) < 1e6 for v in center) or not .1 < width < 100:
++                raise ValueError('OWT coordinates')
++            if points:
++                step = math.dist(center, points[-1][0])
++                if step > 60:
++                    raise ValueError('OWT discontinuity')
++                if step < .05:
++                    continue
++            points.append((center, side, width, max(-1., p[10]/32767)))
++        if not links:
++            return points, False
++        index = next((k for k in links if segments[k][3] & 1), links[0])
++    if index != 0 or not points or math.dist(points[-1][0], points[0][0]) > 60:
++        raise ValueError('OWT broken circuit')
++    if math.dist(points[-1][0], points[0][0]) < .05:
++        points.pop()
++    return points, True
++
++
++def on_road(point, lane):
++    center, side, width, chi = point
++    # Reserve room for half the car on either side. Compress the ideal
++    # line towards the centre where two opponents need to run abreast.
++    room = max(0., width-1.)
++    offset = max(-room, min(room, chi*max(0., room-1.35)+lane))/width
++    return tuple(c+offset*v for c, v in zip(center, side))
++
++
++def dot(a,b):
++    return sum(x*y for x,y in zip(a,b))
++
++
++def delta(a,b):
++    return tuple(x-y for x,y in zip(a,b))
++
++
++def align(points, loop, markers):
++    # The first sample of a circuit can be far from the finish gantry.
++    # Rotate the ring at the closest 3D sample and check its heading.
++    finish = markers.get('finish_line')
++    start = markers.get('start_location_000')
++    if not finish:
++        return points
++    pos, facing = finish
++    i = min(range(len(points)), key=lambda k:math.dist(pos,points[k][0]))
++    if math.dist(pos,points[i][0]) > 18:
++        raise ValueError('finish off the OWT line')
++    if loop:
++        points = points[i:] + points[:i]
++        direction = delta(points[3][0],points[-3][0])
++        if dot(facing,direction)<0:
++            points = [points[0]] + points[:0:-1]
++    elif start:
++        a = min(range(len(points)),key=lambda k:math.dist(start[0],points[k][0]))
++        if i<a:
++            points = points[::-1]
++            a,i = len(points)-1-a,len(points)-1-i
++        if i-a < 7:
++            raise ValueError('NT start/finish too close')
++        points = points[a:i+1]
++    return points
++
++
++class RouteLine:
++    def __init__(self, data, reverse, laps, model, cls, pi, markers=None):
++        points, loop = unpack(data)
++        if len(points) < 8 or not 1 <= laps <= 10 or (not loop and laps != 1):
++            raise ValueError('OWT incompatible laps or short track')
++        if reverse:
++            points = [points[0]] + points[:0:-1] if loop else points[::-1]
++        points = align(points, loop, markers or {})
++        if loop:
++            points.append(points[0])
++        self.points, self.loop, self.laps = points, loop, laps
++        self.model, self.cls, self.pi = model, cls, pi
++        xyz = [on_road(p, 0.) for p in points]
++        dist = [0.]
++        for a,b in zip(xyz,xyz[1:]):
++            dist.append(dist[-1]+math.dist(a,b))
++        self.dist = dist
++        self.lap = dist[-1]
++        self.length = self.lap*laps
++        if self.lap < 50:
++            raise ValueError('OWT line too short')
++        self.speed = self.profile(xyz)
++        self.grid = {}
++        # Project each actual starting slot onto the approach. Preserve
++        # exact grid coordinates, easing into the racing lane after launch.
++        for slot in range(12):
++            mark = (markers or {}).get(f'start_location_{slot:03d}')
++            if not mark:
++                continue
++            pos, forward = mark
++            if loop:
++                i = min(range(bisect.bisect_left(dist,self.lap-220.),len(dist)),
++                        key=lambda k:math.dist(pos,xyz[k]))
++                s = dist[i]-self.lap
++            else:
++                s = min(0.,dot(delta(pos,xyz[0]),forward))
++            if math.dist(self.location(s,0.)[0],pos)>16 or s < -220.:
++                continue
++            lane = 1.35 if dot(delta(pos,self.location(s,0.)[0]),points[self.index(s)][1])>=0 else -1.35
++            shift = delta(pos,self.location(s,lane)[0])
++            self.grid[slot] = s,lane,shift
++
++    def profile(self, xyz):
++        # Curvature from a three-point circle on the horizontal plane.
++        # Apply braking in advance, including the circuit seam. Units: m/s.
++        speed = []
++        last = len(xyz)-1
++        for i, b in enumerate(xyz):
++            a,c = ((xyz[(i-5)%last],xyz[(i+5)%last]) if self.loop
++                   else (xyz[max(0,i-5)],xyz[min(last,i+5)]))
++            ux,uz = b[0]-a[0], b[2]-a[2]
++            vx,vz = c[0]-b[0], c[2]-b[2]
++            denom = math.hypot(ux,uz)*math.hypot(vx,vz)*math.hypot(ux+vx,uz+vz)
++            curve = 2*abs(ux*vz-uz*vx)/max(.001, denom)
++            speed.append(max(8., min(29.+59.*self.pi, math.sqrt((7.+6.*self.pi)/max(.001,curve)))))
++        for turn in range(2 if self.loop else 1):
++            if self.loop:
++                speed[-1] = speed[0] = min(speed[-1], speed[0])
++            for i in range(last-1,-1,-1):
++                speed[i] = min(speed[i], math.sqrt(speed[i+1]**2 + 17.*(self.dist[i+1]-self.dist[i])))
++        return speed
++
++    def along(self, s):
++        if s >= self.length:
++            return self.lap
++        return s % self.lap if self.loop else s
++
++    def index(self, s):
++        return max(0, min(len(self.points)-2, bisect.bisect_right(self.dist, self.along(s))-1))
++
++    def location(self, s, lane):
++        i = self.index(s)
++        j = self.index(6.)+1 if s < 0 and not self.loop else i+1
++        a, b = on_road(self.points[i],lane), on_road(self.points[j],lane)
++        f = (self.along(s)-self.dist[i])/max(.01,self.dist[j]-self.dist[i])
++        return tuple(v+f*(w-v) for v,w in zip(a,b)), None
 diff --git a/server/relay.py b/server/relay.py
-index 058338f..0e407ca 100644
+index 058338f..88405d8 100644
 --- a/server/relay.py
 +++ b/server/relay.py
 @@ -108,6 +108,13 @@ MAX_PLAYERS = 12             # FH2's session size (gameServerPlatform maxAllowed
@@ -1485,7 +1860,7 @@ index 058338f..0e407ca 100644
                      notes.append(f'synced; sent the world ({self.on_synced(peer)} objects)')
              elif msg == 2:
                  notes.append(name)
-@@ -1330,11 +1380,13 @@ class Relay:
+@@ -1330,11 +1380,15 @@ class Relay:
                  peer.cars += 1
                  if not h['a'] and not h['b']:
                      peer.car_id = h['id']
@@ -1495,12 +1870,14 @@ index 058338f..0e407ca 100644
                      pos = tuple(traffic.f32(body.val >> (32 * i)) for i in range(3))
                      if all(math.isfinite(x) and abs(x) < 1e6 for x in pos):
                          peer.pos = pos
++                        if self.rivals and peer.hidden_at is None:
++                            self.rival_call('pose', peer, body.val)
 +                        if self.rivals and self.event_state == 'racing':
 +                            self.rival_call('observe', peer, self.now()-self.event_start, pos, body)
                  notes.append(name)
              elif msg == 21:
                  # MsgCarCollision: the car's handle, then 192 bits (all 1251 captured 2026-11-04 are followed by a
-@@ -1369,6 +1421,8 @@ class Relay:
+@@ -1369,6 +1423,8 @@ class Relay:
                      peer.last_fields[msg] = (fields, time.monotonic())
                      (unseq if msg in FORWARD_UNSEQUENCED else seqd).append(('fields', msg, fields))
                      notes.append(name)
@@ -1509,7 +1886,7 @@ index 058338f..0e407ca 100644
                      if msg == nerd.MSG_SCORE_KEYFRAME:
                          notes.append(self.on_final_score(peer))
                  elif msg in (nerd.FULL_WEATHER, nerd.ATMOSPHERE, nerd.PRECIPITATION):
-@@ -1524,6 +1578,11 @@ class TrafficHost:
+@@ -1524,6 +1580,11 @@ class TrafficHost:
          """Event participants have their own traffic (1), apart from free roam's (0)."""
          return 1 if self.r.event_state and p in self.r.participants else 0
  
@@ -1521,7 +1898,7 @@ index 058338f..0e407ca 100644
      def car_pos(self, p):
          return p.pos
  
-@@ -1562,6 +1621,8 @@ class Hub:
+@@ -1562,6 +1623,8 @@ class Hub:
          self.where = {}                              # address -> kind
          self.garages = {}                            # player id (text) -> cars per class (FH2C!, for the Road Trip)
          self.garage_at = {}                          # player id (text) -> when it was sent (monotonic)
@@ -1530,7 +1907,7 @@ index 058338f..0e407ca 100644
          for w in worlds.values():
              w.garages, w.hub = self.garages, self
  
-@@ -1616,6 +1677,20 @@ class Hub:
+@@ -1616,6 +1679,20 @@ class Hub:
                  self.garages[xuid] = counts
                  trip.log(f'garage of player {xuid}: cars per class D..X {counts}')
  
@@ -1551,7 +1928,7 @@ index 058338f..0e407ca 100644
      def run(self):
          while True:
              try:
-@@ -1632,6 +1707,48 @@ class Hub:
+@@ -1632,6 +1709,48 @@ class Hub:
                  except OSError:
                      pass
                  continue
@@ -1600,7 +1977,7 @@ index 058338f..0e407ca 100644
              if data.startswith(b'FH2O?'):    # Horizon Connect's server list asks whether this server is up
                  info = {}
                  for kind, w in self.worlds.items():
-@@ -1659,17 +1776,44 @@ class Hub:
+@@ -1659,17 +1778,44 @@ class Hub:
              self.route(data, addr).datagram(data, addr)
  
  

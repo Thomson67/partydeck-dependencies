@@ -105,7 +105,7 @@ It filters base stock vehicles from the host's read-only game database
 by class, PI and shared buckets with the reference car. The online event
 does not specify the solo car shortlist. No game data ships here.
 
-The first human finish supplies a sampled racing line, vehicle poses
+In pd9 the first human finish supplies a sampled racing line, vehicle poses
 and scoring landmarks for a rematch. The relay keeps up to six lines in
 memory per activity. Course, race rules and Road Trip event must match.
 Position, pace, avoidance and timing are calculated on the server. The
@@ -118,7 +118,20 @@ unknown data and missing profiles fall back to human races. Leave this
 off for normal play. Tests use synthetic profiles, a temporary database
 and the real relay message formats. Live Azimuth testing is still needed.
 
-Lobby fields and scoring reference FH2MP (Charelene and contributors,
+In pd10 the relay reads Tracks.Route and MediaName from the local database
+and tries OpenWorld/<world>/AITracks/Route<route>.owt before the first grid.
+It follows main links, applies the racing offset within the road width and
+plans speed for bends, braking and laps. When available, TrackLocators in
+Route<route>.nt align the circuit seam and initial grid positions.
+The server uses heading samples from car
+packets in the current session for opaque pose fields. It calculates position,
+velocity, lap times and finish times on the relay. The pose approximation and
+score messages still need in-game validation. Unsupported lines fall back to
+the pd9 method. The relay never writes the game's files. Tests use synthetic
+sprints, forks and circuits. Format reference from the FH2 Modding Guide:
+https://fh2mods.com/developers/docs/guide/10-file-formats
+
+Lobby fields, velocity, spin and scoring reference FH2MP (Charelene and contributors,
 GPL-3.0, https://github.com/Charelene/FH2MP, native/internal/gameopts,
 native/internal/playersetup and native/internal/game).
 

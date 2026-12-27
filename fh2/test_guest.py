@@ -554,7 +554,8 @@ race_recovery()
 
 def race_rivals():
     """Private relay only. Simulate a clean finish, two rematches and a disconnect."""
-    import sqlite3, struct, random
+    import sqlite3, struct, random, math
+    import pd_routes
     import pd_rivals as ai
     import gameopts, drivatars, nerd
     random.seed(1313)
@@ -630,7 +631,132 @@ def race_rivals():
         w.event_tick()
         assert w.event_state == 'racing'
 
+    def route(segments, points):
+        payload = struct.pack('<QQIIiI',0,0,len(segments),len(points),-1,0)
+        for start,count,links,flags in segments:
+            payload += struct.pack('<4qIII4x',start,*(links+[-1]*(3-len(links))),count,len(links),flags)
+        for x,z,sx,sz in points:
+            payload += struct.pack('<8f8h',x,5.,z,0,sx,0,sz,0,-16000,16000,8200,0,0,0,32767,-32767)
+        head = struct.pack('<4sIII',b'FTWO',3,0,len(payload))
+        return head+payload+head
+
     p1,p2 = human(),human()
+    # Synthetic race with a fork. The first link goes down a side branch.
+    segments = [(0,40,[2,1],1),(40,60,[],1),(100,4,[1],2)]
+    pts = [(i*2,0,0,4) for i in range(100)]+[(80+i,4,0,4) for i in range(4)]
+    sprint = route(segments,pts)
+    circle = route([(0,100,[0],1)],[(32*math.cos(v),32*math.sin(v),-5*math.cos(v),-5*math.sin(v))
+                    for v in [2*math.pi*i/100 for i in range(100)]])
+    loop = pd_routes.RouteLine(circle,False,3,1,4,.82)
+    assert loop.loop and 196 < loop.lap < 198 and loop.length == 3*loop.lap
+    assert math.dist(loop.location(6.,0.)[0],loop.location(6.+loop.lap,0.)[0])<.001
+    assert loop.location(10.,0.)[0][2]>0 and pd_routes.RouteLine(circle,True,2,1,4,.82).location(10.,0.)[0][2]<0
+    assert max(loop.speed)<30
+    for bad in (b'',sprint[:-1],b'BAD!'+sprint[4:],route([(0,100,[3],1)],pts),
+                route([(0,10,[1],1),(10,90,[1],1)],pts),route([(0,300,[],1)],pts),
+                route(segments,[(math.nan,0,0,4)]+pts[1:]),route([(0,100,[0],1)],pts)):
+        try:
+            pd_routes.RouteLine(bad,False,1,1,4,.82)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('malformed OWT accepted')
+    with tempfile.TemporaryDirectory() as d:
+        folder = Path(d)/'media'
+        path = folder/'Openworld'/'anthem'/'aitracks'/'route414.owt'
+        path.parent.mkdir(parents=True)
+        path.write_bytes(sprint)
+        game = folder/'stripped'/'gamedbRC.slt'
+        game.parent.mkdir()
+        c = sqlite3.connect(game)
+        c.executescript("""
+            CREATE TABLE Tracks(Id,Route,MediaName,IsReverse);
+            INSERT INTO Tracks VALUES (859,414,'Anthem',0),(860,415,'Anthem',0),(865,486,'..',0);
+        """)
+        c.close()
+        w.rivals.db = str(game)
+        options(859)
+        # One normal free roam car update before the grid. No race samples.
+        body = nerd.BitWriter().bits((3000<<96) | (12345<<192) | (1<<395),nerd.CAR_BODY_BITS)
+        w.handle(nerd.packet(nerd.car_msg(1,body)),p1.addr)
+        assert w.rivals.poses.by_heading
+        countdown()
+        assert not w.rivals.lines and not w.rivals.traces
+        assert len(w.bots)==10 and len(w.participants)==12, w.log.call_args_list[-6:]
+        line=w.rivals.drivers[0].line
+        assert not line.loop and len(line.points)==100 and line.length==198
+        assert line.location(0.,0.)[0][2] > 0 and line.speed[10]>max(loop.speed)
+        assert all(b.car in (1,2) for b in w.bots)
+        grid()
+        sent.clear()
+        for i in range(1,501):
+            clock = w.event_start+i*50
+            w.rivals.tick(w, relay.wire_index)
+        assert all(b.finished for b in w.bots) and not p1.finished and not p2.finished
+        for to in [p1,p2]:
+            counts = {44:0,45:0}
+            moved=False
+            for peer,m,seq in sent:
+                if peer!=to: continue
+                msg=m.val&127
+                reader=nerd.BitReader(m.buf,7)
+                if msg==15:
+                    h,b = nerd.read_car(reader)
+                    x = drivatars._f32(b.val)
+                    if 5 < x < 170:
+                        assert (b.val>>395)&31 == 1 and (b.val>>192)&65535 == 12345
+                        assert 0 < (b.val>>96)&65535 < 32768 and h['id']==1
+                        moved=True
+                elif msg in (43,44,45):
+                    fields=nerd.read_fields(reader,nerd.MSG_FORMATS[msg])
+                    assert fields[0][2]['id']==0 and fields[0][2]['peer'] in range(1,12)
+                    if msg==43: assert 0<=drivatars._f32(fields[1][2])<=1
+                    else:
+                        assert seq
+                        counts[msg]+=1
+            assert counts=={44:10,45:10} and moved
+        w.event_reset('first race using OWT')
+        assert len(w.names)==2 and not w.bots
+        sent.clear()
+        path.write_bytes(circle)
+        nt = folder/'Tracks'/'Anthem'/'trackroutes'/'Route414.nt'
+        nt.parent.mkdir(parents=True)
+        # Circuit seam at an arbitrary point. The finish is a quarter
+        # of the way around, driven in the opposite direction.
+        def marker(name,x,z):
+            return (f'<Locator Version="2"><Name value="{name}"/>'
+                    f'<SceneTransform value._31="1" value._32="0" value._33="0" '
+                    f'value._41="{x}" value._42="5" value._43="{z}" /></Locator>')
+        nt.write_text('<TrackLocators>'+marker('finish_line',0,32)
+                      +marker('start_location_002',-15,30)+'</TrackLocators>')
+        options(859)
+        n,bits = gameopts.encode({419:(32,2)})
+        w.lobby_log[6,0].append(nerd.BitWriter().bits(bits,n))
+        countdown()
+        assert len(w.bots)==10
+        racer = w.rivals.drivers[0]
+        assert math.dist(racer.position(racer.s,racer.lane)[0],(-15,5,30)) < .001
+        assert racer.line.location(5,0)[0][0]>0
+        assert math.dist(racer.line.location(0,0)[0],(0,5,32)) < 1.
+        assert math.dist(racer.line.location(-.01,0)[0],racer.line.location(.01,0)[0]) < .03
+        grid()
+        for i in range(1,651):
+            clock=w.event_start+i*100
+            w.rivals.tick(w, relay.wire_index)
+        assert all(b.finished for b in w.bots)
+        assert all(driver.laps==2 for driver in w.rivals.drivers)
+        assert sum(1 for peer,m,seq in sent if m.val&127==44 and seq)==40
+        w.event_reset('two laps')
+        nt.write_text('<invalid')
+        assert pd_routes.route_file(str(game),859)[3]=={}
+        path.write_bytes(sprint[:-2])
+        for track in (859,860,865):
+            options(track)
+            countdown()
+            assert not w.bots and len(w.rivals.traces)==2
+            w.event_reset('unavailable OWT')
+        sent.clear()
+    print('Local OWT: track lookup, main fork, reverse, NT grid and finish, private 2+10 from first grid, movement, two laps and fallback passed.')
     options()
     countdown()
     assert not w.bots and w.rivals.key[1] == 856
