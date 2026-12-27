@@ -823,7 +823,7 @@ index 2f636b0..69f14c6 100644
  print(f'fh2srv listening on {args.host}:{args.port}, ' + (f'captures in {args.out}' if args.captures else 'no captures'), flush=True)
 diff --git a/server/pd_rivals.py b/server/pd_rivals.py
 new file mode 100644
-index 0000000..d14cee4
+index 0000000..ee673ff
 --- /dev/null
 +++ b/server/pd_rivals.py
 @@ -0,0 +1,557 @@
@@ -853,8 +853,8 @@ index 0000000..d14cee4
 +MAX_FRAMES = 18000
 +MAX_LINES = 6
 +# FH2 begins the visible 3-2-1 when the private relay enters "in race".
-+# Leave another half second for the transition to GO on Azimuth.
-+LIGHTS_MS = 3500
++# Allow an extra 1.5 seconds for the transition to GO on Azimuth.
++LIGHTS_MS = 4500
 +
 +
 +def catalog(path):

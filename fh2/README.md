@@ -143,8 +143,8 @@ shuffles all entrants once per race. In `last` mode all humans start
 behind the AI, with the host at the back when racing. The relay assigns
 the matching route markers to the AI after loading. Both consoles share
 the same physical order. Human-only grids keep their original order.
-AI movement and scoring wait 3.5 seconds after the relay enters the racing
-state, 0.5 seconds longer than in pd11. The fallback recording uses the
+AI movement and scoring wait 4.5 seconds after the relay enters the racing
+state, 1.5 seconds longer than in pd11. The fallback recording uses the
 same clock. This is an estimate that needs a visual check against GO.
 
 Lobby fields, velocity, spin and scoring reference FH2MP (Charelene and contributors,

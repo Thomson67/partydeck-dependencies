@@ -660,7 +660,7 @@ def race_rivals():
         clock = w.event_start
         w.event_tick()
         assert w.event_state == 'racing'
-        assert w.rivals.go_at == clock + 3500
+        assert w.rivals.go_at == clock + 4500
         assert w.rivals.last is None
 
     def lights():
@@ -668,7 +668,7 @@ def race_rivals():
         before = [(d.s, d.lane, d.v, d.next_score) for d in w.rivals.drivers]
         assert before
         n = len(sent)
-        for ms in (0, 1000, 2000, 3000, 3499, 3500):
+        for ms in (0, 1000, 2000, 3000, 3500, 4000, 4499, 4500):
             clock = w.event_start + ms
             w.rivals.tick(w, relay.wire_index)
             assert w.rivals.last is None and len(sent)==n
