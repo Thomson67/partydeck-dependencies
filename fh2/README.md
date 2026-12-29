@@ -1,5 +1,7 @@
 # FH2 on PartyDeck · 2026-12-27
 
+See [FH2 v48](v48/README.md) for the updated relay, AI navigation, Vulkan layer, Windows plug-ins, source files and checksums. Previous pinned builds remain available below.
+
 Horizon Connect 1.4.2 by Xyjio and contributors (GPL-3.0). See NOTICE.md, LICENSE
 and docs/ in the source archive for the full credits and third-party notices.
 The original ZIP is unmodified. Use HorizonConnect-PartyDeck.dll in place of

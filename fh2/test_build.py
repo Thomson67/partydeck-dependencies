@@ -3,6 +3,9 @@ import hashlib
 from pathlib import Path
 import subprocess
 from build import build_proton
+import sys
+
+subprocess.run([sys.executable, str(Path(__file__).with_name("v48") / "verify.py")], check=True)
 
 source = Path('upstream')
 out = Path('out')

@@ -1,0 +1,5 @@
+# These are byte-for-byte copies of the validated source files.
+src/** -text whitespace=cr-at-eol
+native/** -text
+*.zip -text
+SHA256SUMS text eol=lf
