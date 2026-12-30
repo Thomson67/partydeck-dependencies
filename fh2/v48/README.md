@@ -6,6 +6,12 @@ These files support the [FH2 test branch](https://github.com/Thomson67/partydeck
 * `PartyDeck-FH2-v48.zip` supplies 79 PartyDeck driving profiles, 24 generated arena navigation grids, and the Linux x86-64 Vulkan layer and manifest. These are computed AI guidance tables. No game archive, Azimuth executable, player profile, game save, screenshot or diagnostic log is required in the distribution.
 * `native/` mirrors the four Windows binaries embedded in the tested adapter. PartyDeck selects the right variant at runtime. Do not copy all of them into a game directory.
 
+## MangoHud compatibility
+
+The v48 Vulkan layer in `1.4.2-pd13-amd-v48/leger48/compat/` accepts an overlay's request for the next layer's `vkCreateDevice` with a null instance. Device creation still resolves the instance from the physical device. This keeps the AMD image lifetime fix active with the system MangoHud on Batocera 43apuv.1. The manifest and all 103 navigation files are unchanged.
+
+The [previous v48 archive](https://github.com/Thomson67/partydeck-dependencies/blob/2abb09f62e41058df2824f1af7984e0d99a949b4/fh2/v48/PartyDeck-FH2-v48.zip) remains pinned for earlier launchers.
+
 ## Corresponding source and credits
 
 Horizon Connect 1.4.2 is by Xyjio and contributors. See [the full notices](src/NOTICE.md), [GPL v3](src/LICENSE), [upstream credits](../../notices/FH2-CREDITS.md) and [the pd13 source tree](../HorizonConnect-PartyDeck-src.tar.gz). The archive includes the upstream licence files and build tools. The changes here are PartyDeck's December 2026 split-screen adaptations. The server files in `src/server/` replace the three corresponding pd13 files. The two complete variants of `plugin/menu.c` add the local solo readiness check (v23) and the split guest Start check (v25). Each is built separately.

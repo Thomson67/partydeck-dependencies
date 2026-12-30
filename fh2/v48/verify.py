@@ -16,8 +16,10 @@ with ZipFile(here / 'PartyDeck-FH2-v48.zip') as archive:
     assert not archive.testzip()
     assert len(archive.namelist()) == len(set(archive.namelist())) == 105
     assert Counter(Path(f).suffix for f in archive.namelist()) == {'.nav':24, '.pdr':79, '.so':1, '.json':1}
-    layer = '1.4.2-pd13-amd-v48/leger48/'
-    assert json.loads(archive.read(layer + 'sonde47.json'))['layer']['implementation_version'] == '48'
+    layer = '1.4.2-pd13-amd-v48/leger48/compat/'
+    manifest = json.loads(archive.read(layer + 'sonde47.json'))['layer']
+    assert manifest['implementation_version'] == '48'
+    assert manifest['library_path'] == './sonde47.so' and manifest['name'] == 'VK_LAYER_FH2_measure47'
     assert b'vkNegotiateLoaderLayerInterfaceVersion' in archive.read(layer + 'sonde47.so')
     for f in archive.namelist():
         if f.endswith(('.nav', '.pdr')):

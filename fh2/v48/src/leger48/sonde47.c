@@ -133,9 +133,11 @@ static PFN_vkVoidFunction VKAPI_CALL gipa(VkInstance h,const char *name){
   if(!strcmp(name,"vkGetInstanceProcAddr"))return VF(gipa);
   if(!strcmp(name,"vkGetDeviceProcAddr"))return VF(gdpa);
   if(!strcmp(name,"vkCreateInstance"))return VF(pCreateInstance);
+  /* Older overlays also query the next layer for vkCreateDevice with a null
+     instance. pCreateDevice resolves the instance from the physical device. */
+  if(!strcmp(name,"vkCreateDevice"))return VF(pCreateDevice);
   Inst *v=instance(h);if(!v)return NULL;
   if(!strcmp(name,"vkDestroyInstance"))return VF(pDestroyInstance);
-  if(!strcmp(name,"vkCreateDevice"))return VF(pCreateDevice);
 #define INST(s) if(!strcmp(name,"vk" #s))return v->fn(h,name)?VF(p##s):NULL;
   FUNCTIONS(INST)
   return v->fn(h,name);
