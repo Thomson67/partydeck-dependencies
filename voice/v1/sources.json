@@ -1,0 +1,62 @@
+{
+  "gamenetworkingsockets_1.6.1-1.debian.tar.xz": [
+    "d22ac16d3534743932ee71aecd81352cbb565433104d22ca46cca0cb1b83ddb7",
+    5848,
+    "https://deb.debian.org/debian/pool/main/g/gamenetworkingsockets/gamenetworkingsockets_1.6.1-1.debian.tar.xz"
+  ],
+  "gamenetworkingsockets_1.6.1-1.dsc": [
+    "a8d54c295d590bff8fe9a772138cf8e0d15cdf951d1e886634495f82cce0c5a7",
+    2050,
+    "https://deb.debian.org/debian/pool/main/g/gamenetworkingsockets/gamenetworkingsockets_1.6.1-1.dsc"
+  ],
+  "gamenetworkingsockets_1.6.1.orig.tar.gz": [
+    "98615fa54145cc2c750461259c0419475fefb705cf90e7bd8c00305eec119a69",
+    11101611,
+    "https://deb.debian.org/debian/pool/main/g/gamenetworkingsockets/gamenetworkingsockets_1.6.1.orig.tar.gz"
+  ],
+  "gcc-17_17-20261212-2.debian.tar.xz": [
+    "d0cdcbfde4f3cb7fb32f715bd32d6224a0c1b13a5bc9fb06e18b6d5a2faf109f",
+    609628,
+    "https://deb.debian.org/debian/pool/main/g/gcc-17/gcc-17_17-20261212-2.debian.tar.xz"
+  ],
+  "gcc-17_17-20261212-2.dsc": [
+    "546bfcf1dfb27886c7f81fd5744f8d02a61bb1ba1f20b21ddd89c4011e0d950f",
+    52620,
+    "https://deb.debian.org/debian/pool/main/g/gcc-17/gcc-17_17-20261212-2.dsc"
+  ],
+  "gcc-17_17-20261212.orig.tar.gz": [
+    "084e909d14b0cf64938eb0d4e93b1cc1fc5b60ec40d9b6e7863e9bc4d96f8bb8",
+    104656582,
+    "https://deb.debian.org/debian/pool/main/g/gcc-17/gcc-17_17-20261212.orig.tar.gz"
+  ],
+  "opus_1.5.2-2.debian.tar.xz": [
+    "03408f5bbd128564b513ff884b1ddcb3b3ce6ddf0bb0ebe6c4bf46b522b5e78b",
+    110448,
+    "https://deb.debian.org/debian/pool/main/o/opus/opus_1.5.2-2.debian.tar.xz"
+  ],
+  "opus_1.5.2-2.dsc": [
+    "cffb4091c9fc81ac4320402c061845200c2c21a63470587fd10c0d08e4f59215",
+    2262,
+    "https://deb.debian.org/debian/pool/main/o/opus/opus_1.5.2-2.dsc"
+  ],
+  "opus_1.5.2.orig.tar.gz": [
+    "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1",
+    7839412,
+    "https://deb.debian.org/debian/pool/main/o/opus/opus_1.5.2.orig.tar.gz"
+  ],
+  "protobuf_3.21.12-11+deb13u1.debian.tar.xz": [
+    "52c7c9377a2cb93649fb778baf4fe76d4489893ef04bad675acfa9b16e6313d5",
+    48312,
+    "https://deb.debian.org/debian/pool/main/p/protobuf/protobuf_3.21.12-11+deb13u1.debian.tar.xz"
+  ],
+  "protobuf_3.21.12-11+deb13u1.dsc": [
+    "8f60b706ef31fa14c88d93314a5a3ae07b98fa0bc3bb4b58739598de6357779a",
+    3075,
+    "https://deb.debian.org/debian/pool/main/p/protobuf/protobuf_3.21.12-11+deb13u1.dsc"
+  ],
+  "protobuf_3.21.12.orig.tar.gz": [
+    "930c2c3b5ecc6c9c12615cf5ad93f1cd6e12d0aba862b572e076259970ac3a53",
+    5141502,
+    "https://deb.debian.org/debian/pool/main/p/protobuf/protobuf_3.21.12.orig.tar.gz"
+  ]
+}

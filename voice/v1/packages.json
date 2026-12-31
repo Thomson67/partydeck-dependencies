@@ -1,0 +1,8 @@
+{
+  "gcc-17-base_17-20261212-2_amd64.deb": "22cdd6cd62df1e54ee710742b4d7564737ae587f90137420e186854192412331",
+  "libgamenetworkingsockets-dev_1.6.1-1_amd64.deb": "f520c544e325c8626e2e21a8b2ebebce4fc8115e4a5cc81151d741d34c67e974",
+  "libgamenetworkingsockets1debian1_1.6.1-1_amd64.deb": "7dd2fb918895efc01e3997050daf4da351cd1778bb477af9084dfe5cc8a8c8fc",
+  "libopus0_1.5.2-2_amd64.deb": "794056db33d71b2ac4bd8b5a4eb23b627bcb8a49d123c33b6e841a996253a067",
+  "libprotobuf32t64_3.21.12-11+deb13u1_amd64.deb": "38c43ec79a043d2b2659fed321725049a7e457096a66691cf6eb0d3a1a8f0e85",
+  "libstdc++6_17-20261212-2_amd64.deb": "c5b06a7a6fd8045bcca204af1087240fcf4af25ad20791620000edfda5944441"
+}
